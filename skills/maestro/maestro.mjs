@@ -67,6 +67,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
   rmSync,
@@ -1961,8 +1962,42 @@ function cmdBoard(flags) {
 
 /* ---- Agent Ops P1a verbs: release / block / done / reap (spec §14) ---------------- */
 
+/* Every git call below may run inside a directory an agent could have shaped
+   (a task worktree), so repo-config-driven execution hooks are switched off. */
+const GIT_HARDENING = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
+
 function gitOut(cwd, args) {
-  return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('git', [...GIT_HARDENING, '-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/* The `worktree:` / `branch:` frontmatter values are plain text anyone (or any
+   agent) can edit, and `done`/`reap` act on them destructively. Only a worktree
+   Maestro could have made is trusted: under <projects>/.maestro/worktrees/, or
+   one git itself lists for the repo (never the main checkout). Anything else is
+   ignored — not inspected, not removed — with a warning. Returns the resolved
+   real path, or null. */
+function trustedWorktree(repo, taskId, recorded) {
+  if (!recorded) return null;
+  const real = (p) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  const target = real(String(recorded));
+  const root = real(WORKTREES_ROOT);
+  const main = real(repo.path);
+  const underRoot = target !== root && target.startsWith(root + path.sep);
+  const listed = target !== main && listGitWorktrees(repo.path).some((w) => real(w.path) === target);
+  if (underRoot || listed) return target;
+  warn(`${repo.name}/${taskId}: recorded worktree '${recorded}' is outside ${WORKTREES_ROOT} and not a git worktree of ${repo.name} — ignoring it (never inspected or removed)`);
+  return null;
+}
+
+/* Branch names go straight into git argv; refuse anything option-shaped. */
+function safeBranchName(branch) {
+  return typeof branch === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(branch) && !branch.includes('..');
 }
 
 function gitErr(e) {
@@ -2015,14 +2050,21 @@ function dirtyLines(dir, { untracked = true, ignoreMaestro = false } = {}) {
    which callers treat as not-clean. */
 function inspectWork(repo, data) {
   const out = { worktree: data.worktree ?? null, branch: data.branch ?? null, dirty: [], ahead: 0, unpushed: 0, unknown: null };
-  if (out.worktree && existsSync(out.worktree)) {
-    try {
-      out.dirty = dirtyLines(out.worktree);
-    } catch (e) {
-      out.unknown = `cannot inspect worktree: ${gitErr(e)}`;
+  if (out.worktree) {
+    const wt = trustedWorktree(repo, data.id ?? '?', out.worktree);
+    if (!wt) {
+      out.unknown = 'recorded worktree is not a Maestro/git worktree of this repo (not inspected)';
+    } else if (existsSync(wt)) {
+      try {
+        out.dirty = dirtyLines(wt);
+      } catch (e) {
+        out.unknown = `cannot inspect worktree: ${gitErr(e)}`;
+      }
     }
   }
-  if (out.branch && gitBranchExists(repo.path, out.branch)) {
+  if (out.branch && !safeBranchName(out.branch)) {
+    out.unknown = `unsafe branch name '${out.branch}'`;
+  } else if (out.branch && gitBranchExists(repo.path, out.branch)) {
     const base = defaultBranch(repo.path);
     if (!base) {
       out.unknown = 'cannot determine the default branch';
@@ -2151,15 +2193,15 @@ function openAsksFor(repo, taskId) {
    uncommitted work, the checkout isn't on the default branch, or it has tracked
    changes outside .maestro/. A real merge conflict is aborted cleanly and turns
    into a `blocked` task. Exits non-zero on any failure; returns on success. */
-function mergeTaskBranch(repo, taskId, taskPath, data, actor) {
+function mergeTaskBranch(repo, taskId, taskPath, data, actor, worktree) {
   const branch = data.branch;
   const base = defaultBranch(repo.path);
   if (!base) fail(`done refused for ${taskId}: cannot determine ${repo.name}'s default branch — merge by hand, then rerun with --no-merge`);
 
-  if (data.worktree && existsSync(data.worktree)) {
+  if (worktree && existsSync(worktree)) {
     let dirty;
     try {
-      dirty = dirtyLines(data.worktree);
+      dirty = dirtyLines(worktree);
     } catch (e) {
       fail(`done refused for ${taskId}: cannot inspect the task worktree (${gitErr(e)})`);
     }
@@ -2264,20 +2306,24 @@ function cmdDone(positional, flags) {
 
   let merged = false;
   let tornDown = false;
+  const worktree = trustedWorktree(repo, taskId, data.worktree);
   if (!noMerge) {
+    if (data.branch && !safeBranchName(data.branch)) {
+      fail(`done refused for ${taskId}: recorded branch '${data.branch}' is not a plain branch name`);
+    }
     if (!data.branch || !gitBranchExists(repo.path, data.branch)) {
       console.log(`note: ${taskId} has no task branch to merge (branch: ${data.branch ?? 'unset'}) — marking done without a merge`);
     } else {
-      mergeTaskBranch(repo, taskId, taskPath, data, actor);
+      mergeTaskBranch(repo, taskId, taskPath, data, actor, worktree);
       merged = true;
-      if (data.worktree && existsSync(data.worktree)) {
+      if (worktree && existsSync(worktree)) {
         try {
-          gitOut(repo.path, ['worktree', 'remove', '--force', data.worktree]);
+          gitOut(repo.path, ['worktree', 'remove', '--force', worktree]);
           tornDown = true;
         } catch (e) {
-          warn(`merged, but 'git worktree remove' failed for ${data.worktree}: ${gitErr(e)} — remove it by hand`);
+          warn(`merged, but 'git worktree remove' failed for ${worktree}: ${gitErr(e)} — remove it by hand`);
         }
-      } else {
+      } else if (worktree || !data.worktree) {
         try {
           gitOut(repo.path, ['worktree', 'prune']);
         } catch {

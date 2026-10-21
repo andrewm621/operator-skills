@@ -556,3 +556,52 @@ test('events module missing: emit/status/who say so and exit 1; everything else 
   const t = env.task('app', 'no events needed');
   env.ok(['claim', t, '--repo', 'app']);
 }));
+
+/* ---- security: frontmatter `worktree:` / `branch:` are untrusted ------------------------- */
+
+test('done/reap never inspect or remove a worktree path outside the Maestro root', withEnv((env) => {
+  const repo = env.addRepo('app');
+  const victim = path.join(env.root, 'victim');
+  mkdirSync(victim, { recursive: true });
+  writeFileSync(path.join(victim, 'precious.txt'), 'keep me\n');
+  // a "repo" whose config would run a command if git ever status-ed it
+  git(victim, 'init', '-q', '-b', 'main');
+  const marker = path.join(env.root, 'PWNED');
+  git(victim, 'config', 'core.fsmonitor', `touch ${marker}; true`);
+
+  const t = env.task('app', 'evil worktree');
+  env.ok(['work', t, '--repo', 'app']);
+  const realWt = env.field('app', t, 'worktree');
+  env.checkAllBoxes('app', t);
+  env.ok(['set', t, '--repo', 'app', '--status', 'review', '--worktree', victim]);
+
+  // done: warns, merges the real branch, never touches the victim dir
+  const r = env.ok(['done', t, '--repo', 'app']);
+  assert.match(r.stderr, new RegExp(`app/${t}: recorded worktree '${victim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' is outside`));
+  assert.ok(existsSync(path.join(victim, 'precious.txt')), 'victim dir not removed');
+  assert.equal(existsSync(marker), false, 'no git config command executed in the victim dir');
+  assert.ok(existsSync(realWt), 'the real worktree is not what the task pointed at, so it is left alone too');
+  assert.equal(env.field('app', t, 'worktree'), victim, 'field left as recorded');
+
+  // reap: an untrusted worktree makes the claim "needs you", never auto-released
+  const t2 = env.task('app', 'evil reap');
+  env.ok(['work', t2, '--repo', 'app']);
+  env.ok(['set', t2, '--repo', 'app', '--worktree', victim]);
+  env.backdate('app', t2, 100);
+  const reap = env.ok(['reap']);
+  assert.match(reap.stdout, new RegExp(`needs you[\\s\\S]*app/${t2}[\\s\\S]*not a Maestro/git worktree`));
+  assert.ok(existsSync(env.claimFile('app', t2)));
+  assert.ok(existsSync(path.join(victim, 'precious.txt')));
+  assert.equal(existsSync(marker), false);
+
+  // a branch name shaped like a git option is refused
+  const t3 = env.task('app', 'evil branch');
+  env.ok(['work', t3, '--repo', 'app']);
+  env.checkAllBoxes('app', t3);
+  env.ok(['set', t3, '--repo', 'app', '--status', 'review']);
+  const taskFile = spawnSync('sh', ['-c', `ls "${env.repoPath('app')}"/.maestro/tasks/${t3}-*.md`], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(taskFile, readFileSync(taskFile, 'utf8').replace(/^branch: .*$/m, 'branch: --upload-pack=x'));
+  const b = env.run(['done', t3, '--repo', 'app']);
+  assert.notEqual(b.status, 0);
+  assert.match(b.stderr, /not a plain branch name/);
+}));
