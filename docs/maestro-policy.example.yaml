@@ -12,10 +12,18 @@
 #   > this map                                      (fallback)
 #   > null
 # Quote names that contain spaces. Trailing `# comments` are fine.
+#
+# Canonical form: `repos:` followed by `  repo: client` pairs, as below. Maestro also
+# tolerates `  - repo: client` items and a `  client:` header followed by
+# `    - repo` lines (the dashboard reads the same three shapes), but write pairs.
 repos:
   acme-app: acme
   "acme marketing site": acme
   internal-tools: internal
+
+hard_terms:            # optional; the dashboard masks these (case-insensitive) in free text
+  - Acme Corp
+  - Project Zebra
 
 # Reserved for later phases (docs/maestro-spec.md §14.8). Ignored today — unknown
 # sections are skipped — so it is safe to draft them now.

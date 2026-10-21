@@ -569,7 +569,7 @@ All optional, all flat (scalars or inline lists, no commas inside values), all p
 `budget_minutes`, `budget_usd`, `wu`. `set` takes them as flags (`--client`, `--scope a,b`,
 `--blocked-by x,y`, …; `none` clears one). `blocked_by` entries are `@person`,
 `external:<who>`, `resource:<name>`, a task id (`T-3` or `repo/T-3`), or — produced by `done`
-on a merge conflict — `conflict:<branch>`.
+on a merge conflict — `conflict:<default-branch>` (e.g. `conflict:main`).
 
 ### 14.2 Readiness
 
@@ -610,14 +610,21 @@ call sets them. `release` keeps them (an open task that is still waiting stays n
      `.maestro/` — otherwise refuse and suggest `--no-merge` + a manual merge;
   2. `git merge` the task branch (fast-forward when possible, merge commit otherwise). On a
      conflict the merge is **aborted**, the task becomes `blocked` with
-     `blocked_by: [conflict:<default>]`, a `say` and `error`/`state` events are recorded, and
+     `blocked_by: [conflict:<default-branch>]`, a `say` and `error`/`state` events are recorded, and
      the command exits non-zero;
   3. `git worktree remove`, delete the branch, status `done`, claim released.
-  `--no-merge` skips step 1–3's git work: status and claim only. A recorded `worktree:` is only
-  acted on if git lists it as a worktree of that repo **and** it is the path Maestro would have
-  made for the task (or lies under `<projects>/.maestro/worktrees/`); otherwise it is ignored
-  with a warning and never inspected or removed. Git calls run with hooks, fsmonitor, external
-  diff, submodule recursion and system config disabled. `branch:` must be a plain branch name.
+  `--no-merge` skips step 1–3's git work: status and claim only. **Nothing destructive is driven
+  by the frontmatter `worktree:` value.** The worktree that is dirty-checked and removed is
+  derived from git: the `git worktree list` entry whose branch is the task's `branch:`, and only
+  if it sits at the exact path Maestro creates for the task
+  (`<projects>/.maestro/worktrees/<repo>/<task>`) and is not the main checkout. A recorded
+  `worktree:` that disagrees is ignored with a warning (for `reap` it makes the claim
+  "needs you"). `branch:` must be a plain branch name and, for `done`, this task's own
+  `maestro/T-<n>-*` branch; branches are always addressed as `refs/heads/<name>` so a same-named
+  tag cannot be merged instead. The branch is only reported deleted if `git branch -d` succeeded.
+  Git runs with user-config hooks, fsmonitor, external diff, submodule recursion and system
+  config disabled; this is **not** full isolation — filters and merge drivers defined in the
+  repository's shared `.git/config` still run, so don't point Maestro at an untrusted repo. `branch:` must be a plain branch name.
 
 `set --status done` remains a raw field edit that skips all of this.
 
@@ -626,21 +633,25 @@ call sets them. `release` keeps them (an open task that is still waiting stays n
 The default owner is the role-level `<provider>@<short-host>` (`claude@macbook-air`,
 `codex@macbook-air`) instead of `<user>@claude`/`<user>@cli`. Provider comes from `--provider`,
 else `MAESTRO_PROVIDER`, else `claude`; host from `MAESTRO_HOST`, else the short hostname.
-The ephemeral **session** (`MAESTRO_SESSION`, else `CLAUDE_SESSION_ID`, else a random 8-hex per
-process) is recorded in the claim file as `session` and on every event. Old owner strings keep
+The ephemeral **session** (`MAESTRO_SESSION`, else `CLAUDE_CODE_SESSION_ID` — what Claude Code
+exports — else `CLAUDE_SESSION_ID`, else a random 8-hex per process) is recorded in the claim file as `session` and on every event. Old owner strings keep
 displaying — the owner is never parsed.
 
 `claim --resume` (also `work --resume`) re-claims a task whose existing claim has the **same**
-owner string: no steal, status unchanged, `session`/`pid`/`heartbeat` refreshed. It works even
-when the old heartbeat is still fresh (a restarted session picks its own work back up), so two
-live sessions of the same role on one machine can take each other's claims this way. A claim
-held by a different owner follows the normal live/stale rules.
+owner string: no steal, status unchanged, `session`/`pid`/`heartbeat` refreshed. A **stale**
+claim, or one from the same session, resumes freely. A **live** claim held by a *different*
+session of the same role is refused unless `--takeover` is passed (role-level ids are shared by
+every session of a role, so that session may still be running); a takeover is logged like a
+steal (`claim` event, `action: steal`, `takeover: true`). A claim held by a different owner
+follows the normal live/stale rules. Provider for the default id: `--provider`, else
+`MAESTRO_PROVIDER`, else `claude` — Codex/Cursor/Grok have no reliable env marker, so they must
+export `MAESTRO_PROVIDER` (`route`'s launch strings do).
 
 ### 14.5 Client and `policy.yaml`
 
 `sync` writes `client` into every index row: the task's own `client:` field, else
 `policy.yaml`'s `repos:` map, else `null`. The file is hand-kept and optional; see
-`maestro-policy.example.yaml`. Unknown sections are ignored.
+`maestro-policy.example.yaml`. Canonical form is `repos:` + `  repo: client` pairs; `  - repo: client` items and a `  client:` header followed by `    - repo` lines are also read. Unknown sections (`hard_terms:`, `clients:`) are ignored.
 
 ### 14.6 `reap [--dry-run]`
 
@@ -650,13 +661,13 @@ The ladder, per claim, using the claim's `heartbeat` and `ttl_seconds` (default 
 |---|---|
 | heartbeat ≤ TTL | live — nothing |
 | TTL < heartbeat age ≤ 2×TTL | STALE (shown by `sync`) — nothing |
-| \> 2×TTL, the claim's session wrote an event file in the last 2×TTL | treated as active — nothing |
+| \> 2×TTL, an event file for the claim's session was written in the last 2×TTL (file name ends `-<token>.jsonl`, token = `sessionFileToken(session)` from `events.mjs`, else the first 8 chars of the session, lowercased) | treated as active — nothing |
 | \> 2×TTL, worktree **clean** (no uncommitted changes, no commits beyond the default branch that exist on no remote) | **release**: claim dropped, owner null, `claimed`/`in-progress` → `open` (a `review`/`blocked` status is kept), `say fleet "reaped <repo>/T-x from <owner>"`, `claim` event (`action: release`, `reason: reaped`) |
 | \> 2×TTL, worktree dirty, has unpushed commits, or cannot be verified | never automatic — listed under **⚑ needs you: abandoned work** |
 
 Seeded `PROMPT.md`/`AGENTS.md` do not count as dirty. Every non-dry run appends one JSON line
 (`ts, host, ok, scanned, live, stale, active, errors, released[], needs_you[], duration_ms`) to
-`<projects>/.maestro/events/_system/reaper.jsonl`; a dry run writes nothing. The scheduled job
+`<projects>/.maestro/events/_system/reaper.jsonl`; a dry run writes nothing. The `needs_you` array is a stable snapshot shape other tools read: each element is `{ id, owner, status, since, age_min, worktree, branch, reason }` (`id` = `<repo>/T-n`; `since` = ISO time of the claim's last heartbeat, i.e. when it went quiet — the line's own `ts` is "now"; fields may be `null`). The scheduled job
 (`skills/maestro/launchd/`) runs `sync && reap` every 300 s.
 
 ### 14.7 Event hook points and the `events.mjs` contract
@@ -668,7 +679,7 @@ every hook is a no-op. Hook points: claim acquire/steal/resume/release/force, he
 (`error`, `class: conflict`), reap (`claim`, `action: release`).
 
 ```js
-appendEvent(evt, { projectsDir })   // sync (or returns a promise); must never throw into the caller
+appendEvent(evt, { projectsDir })   // MUST be synchronous (returns true/false); must never throw into the caller
 // evt = { type, task, actor, session, client, data, refs, to }
 //   type    claim | heartbeat | message | handoff | state | error
 //   task    global id "repo/T-3", or null (fleet messages)
@@ -678,6 +689,8 @@ appendEvent(evt, { projectsDir })   // sync (or returns a promise); must never t
 cmdEmit(argv, ctx)  cmdStatus(argv, ctx)  cmdWho(argv, ctx)   // may return a number = exit code
 // ctx = { projectsDir, handle, repo /* registry entry or null */, host, actor, session }
 ```
+
+Steal/takeover events carry both `data.prev_owner` and `data.from` (same value). `appendEvent` must be synchronous: `fail()` exits immediately, so a promise it returned would be lost; Maestro only bounds-waits (500 ms) for a promise if one happens to be pending, to avoid hanging. Argument parsing: a bare `--` makes everything after it positional, and free text (`say`/`ask`/`answer`/`handoff`/`block`/`new`) starting with `-` is rejected without it.
 
 `maestro emit|status|who` forward their raw arguments and `ctx`; without the module they print
 `events module not installed` and exit 1.
