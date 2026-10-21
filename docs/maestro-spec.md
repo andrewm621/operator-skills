@@ -86,8 +86,13 @@ provider_hint: codex               # suggested best-fit provider (advisory, not 
 worktree: null                     # abs path once spun, else null
 branch: null                       # maestro/T-014-auth once spun
 issue: null                        # optional external link, e.g. gh#231 (Codex handoff)
-depends_on: []                     # [T-011] — blockers by id
+depends_on: []                     # [T-011, other-repo/T-3] — local or global ids; load-bearing (§14.2)
 priority: 2                        # 1 (now) .. 4 (someday)
+# Optional (§14.1) — scalars or inline lists only, no commas inside values:
+# client: truleo                   project: sdr-forecast         deadline: 2026-10-23
+# scope: [src/auth/**]             uses: [composio:truleo]       wu: AD-005
+# blocked_by: [@andrew]            blocked_reason: waiting on creds
+# budget_minutes: 90               budget_usd: 5
 created: 2026-08-28T09:00
 updated: 2026-08-28T09:00
 ---
@@ -134,11 +139,15 @@ distributed lock — no Paxos here, just a courteous heartbeat).
   "owner": "codex@term-2",
   "provider": "codex",
   "pid": 48213,
+  "session": "7f3a9c1e",
   "claimed_at": "2026-08-28T13:40:00Z",
   "heartbeat": "2026-08-28T14:02:11Z",
   "ttl_seconds": 1800
 }
 ```
+
+`owner` is a role-level id, `<provider>@<short-host>` (§14.4); `session` is the ephemeral
+session that last asserted the claim.
 
 **Stale-claim rule:** if `now - heartbeat > ttl_seconds`, the claim is stale — the
 agent likely died. `/maestro sync` flags it; `/maestro claim --steal T-014` reclaims
@@ -151,9 +160,13 @@ Derived cache. One JSON object per line (append-friendly, greppable, never
 hand-edited). Rebuilt wholesale by `/maestro sync`.
 
 ```jsonl
-{"id":"acme/T-014","repo":"acme app","title":"Refactor auth to Neon Auth","status":"claimed","owner":"codex@term-2","progress":"3/12","priority":2,"updated":"2026-08-28T14:02"}
-{"id":"web-app/T-021","repo":"web-app","title":"Stripe webhook retries","status":"open","owner":null,"progress":"0/0","priority":1,"updated":"2026-08-28T11:10"}
+{"id":"acme/T-014","repo":"acme app","title":"Refactor auth to Neon Auth","status":"claimed","owner":"codex@term-2","progress":"3/12","priority":2,"updated":"2026-08-28T14:02","client":"acme","ready":false,"waiting_on":[]}
+{"id":"web-app/T-021","repo":"web-app","title":"Stripe webhook retries","status":"open","owner":null,"progress":"0/0","priority":1,"updated":"2026-08-28T11:10","client":null,"ready":true,"waiting_on":[]}
 ```
+
+Every row also carries `needs_human`, `project`, `deadline`, `wu`, `scope`, `uses`,
+`depends_on` (normalized to global ids), `blocked_by`, `blocked_reason`, `budget_minutes`
+and `budget_usd` (§14.1–§14.2).
 
 ### 4.5 Registry — `<projects>/.maestro/registry.yaml`
 
@@ -168,6 +181,11 @@ repos:
     path: ~/Projects/web-app
 id_prefix_from: name        # global ids namespaced by repo name
 ```
+
+### 4.6 Policy — `<projects>/.maestro/policy.yaml`
+
+Hand-kept, optional, flat. P1a reads only its `repos:` map (repo name → client). Documented
+example: [`maestro-policy.example.yaml`](maestro-policy.example.yaml). See §14.5.
 
 ---
 
@@ -192,8 +210,13 @@ id_prefix_from: name        # global ids namespaced by repo name
   task is taken).
 - **claimed → in-progress:** worktree spun, `PROMPT.md` seeded, agent launched.
 - **in-progress → review:** all acceptance boxes checked; branch pushed / diff ready.
-- **review → done:** merged to main, worktree torn down, branch deleted.
-- **→ blocked:** any state, with a `blocked_reason`; surfaces on the board.
+- **review → done:** merged to main, worktree torn down, branch deleted. This is the
+  `maestro done` verb and it is a **reviewer or human action** — workers stop at `review`
+  (§14.3).
+- **→ blocked:** any state, with `blocked_by` + `blocked_reason` (`maestro block`); surfaces
+  on the board.
+- **→ open (release):** `maestro release` drops the claim and keeps the worktree; the reaper
+  does the same for abandoned clean work (§14.6).
 
 ---
 
@@ -327,7 +350,7 @@ script before landing.
 - **Heartbeat, not daemon:** the worker rewrites `heartbeat` on each todo update. No
   background process. If the session dies, the heartbeat goes stale.
 - **Stale reclaim:** `now - heartbeat > ttl_seconds` → `/maestro sync` marks the claim
-  stale on the board; `--steal` reclaims.
+  stale on the board; `--steal` reclaims. Past 2×TTL the reaper takes over (§14.6).
 - **Merge conflicts:** each task on its own branch/worktree, so conflicts surface only
   at `/maestro done` merge time — normal git, reviewed by a human or `reviewer` agent.
 - **No cross-machine sync in v1.** Single human, single machine, multiple terminals/
@@ -531,3 +554,132 @@ flipping `status: done` by hand (or once `done` ships) only closes the mirrored 
 the *next* `mirror` run, not the moment the status changes — expected, not a bug, given
 `mirror` is the only place this CLI talks to the network and nothing else triggers it
 automatically.
+
+---
+
+## 14. Agent Ops P1a — making the substrate true
+
+Added 2026-10-21 (design: the Agent Ops system design, §3–§4, §9). Everything here is a
+change to `maestro.mjs`; the sibling `events.mjs` (§14.7) is optional and owned elsewhere.
+
+### 14.1 New task frontmatter
+
+All optional, all flat (scalars or inline lists, no commas inside values), all preserved by
+`set`: `client`, `project`, `deadline`, `scope`, `uses`, `blocked_by`, `blocked_reason`,
+`budget_minutes`, `budget_usd`, `wu`. `set` takes them as flags (`--client`, `--scope a,b`,
+`--blocked-by x,y`, …; `none` clears one). `blocked_by` entries are `@person`,
+`external:<who>`, `resource:<name>`, a task id (`T-3` or `repo/T-3`), or — produced by `done`
+on a merge conflict — `conflict:<branch>`.
+
+### 14.2 Readiness
+
+`sync` computes, per task:
+
+```
+waiting_on = depends_on entries whose task is not done            (local or global ids; missing = unresolved)
+           + blocked_by entries (a task id that is done counts as resolved)
+ready      = status == open  AND  waiting_on is empty
+```
+
+Both go into `index.jsonl` (`ready`, `waiting_on`) and the board gains a **waiting on**
+column (ids in the task's own repo are shown without the repo prefix). A dependency **cycle**
+(including a self-dependency) makes every task in it `ready: false` with
+`waiting_on: ["cycle"]` and prints a warning on stderr.
+
+`claim`, `work` and `route` refuse a task whose `waiting_on` is non-empty. `--force` overrides
+and is logged (a `say` on the task channel and a `claim` event with `action: force`). The gate
+checks `waiting_on`, not `ready`, so a task you already hold can be re-entered, and
+`claim --resume` on your own claim skips it.
+
+`set --status <x>` on a `blocked` task clears `blocked_by`/`blocked_reason` unless the same
+call sets them. `release` keeps them (an open task that is still waiting stays not-ready).
+
+### 14.3 `done`, `block`, `release`
+
+- **`release T-id`** — drop the claim, status `open`, owner null; the worktree and branch stay.
+  Refused on a `done` task.
+- **`block T-id --by <blocker>[,…] "reason"`** — status `blocked`, `blocked_by` (replaced),
+  `blocked_reason`; the claim is kept. Each `@handle` blocker also files an `ask` on the task
+  channel, so it lands in `inbox`/the board's NEEDS YOU block.
+- **`done T-id [--no-merge]`** — a **reviewer or human action**; workers end at `review`.
+  Refuses (state untouched) unless: status is `review`; every Acceptance box is checked (the
+  live todos file when it has boxes, else the task's Acceptance section; zero boxes is a
+  refusal); the task channel has no open ask. Then, unless `--no-merge`:
+  1. the task worktree must have no uncommitted changes, the repo checkout must be on the
+     default branch (`origin/HEAD`, else `main`, else `master`) with no tracked changes outside
+     `.maestro/` — otherwise refuse and suggest `--no-merge` + a manual merge;
+  2. `git merge` the task branch (fast-forward when possible, merge commit otherwise). On a
+     conflict the merge is **aborted**, the task becomes `blocked` with
+     `blocked_by: [conflict:<default>]`, a `say` and `error`/`state` events are recorded, and
+     the command exits non-zero;
+  3. `git worktree remove`, delete the branch, status `done`, claim released.
+  `--no-merge` skips step 1–3's git work: status and claim only. A recorded `worktree:` is only
+  acted on if it lies under `<projects>/.maestro/worktrees/` or is a git worktree of the repo;
+  otherwise it is ignored with a warning. `branch:` must be a plain branch name.
+
+`set --status done` remains a raw field edit that skips all of this.
+
+### 14.4 Actor ids and `--resume`
+
+The default owner is the role-level `<provider>@<short-host>` (`claude@macbook-air`,
+`codex@macbook-air`) instead of `<user>@claude`/`<user>@cli`. Provider comes from `--provider`,
+else `MAESTRO_PROVIDER`, else `claude`; host from `MAESTRO_HOST`, else the short hostname.
+The ephemeral **session** (`MAESTRO_SESSION`, else `CLAUDE_SESSION_ID`, else a random 8-hex per
+process) is recorded in the claim file as `session` and on every event. Old owner strings keep
+displaying — the owner is never parsed.
+
+`claim --resume` (also `work --resume`) re-claims a task whose existing claim has the **same**
+owner string: no steal, status unchanged, `session`/`pid`/`heartbeat` refreshed. It works even
+when the old heartbeat is still fresh (a restarted session picks its own work back up), so two
+live sessions of the same role on one machine can take each other's claims this way. A claim
+held by a different owner follows the normal live/stale rules.
+
+### 14.5 Client and `policy.yaml`
+
+`sync` writes `client` into every index row: the task's own `client:` field, else
+`policy.yaml`'s `repos:` map, else `null`. The file is hand-kept and optional; see
+`maestro-policy.example.yaml`. Unknown sections are ignored.
+
+### 14.6 `reap [--dry-run]`
+
+The ladder, per claim, using the claim's `heartbeat` and `ttl_seconds` (default 1800):
+
+| Condition | Action |
+|---|---|
+| heartbeat ≤ TTL | live — nothing |
+| TTL < heartbeat age ≤ 2×TTL | STALE (shown by `sync`) — nothing |
+| \> 2×TTL, the claim's session wrote an event file in the last 2×TTL | treated as active — nothing |
+| \> 2×TTL, worktree **clean** (no uncommitted changes, no commits beyond the default branch that exist on no remote) | **release**: claim dropped, owner null, `claimed`/`in-progress` → `open` (a `review`/`blocked` status is kept), `say fleet "reaped <repo>/T-x from <owner>"`, `claim` event (`action: release`, `reason: reaped`) |
+| \> 2×TTL, worktree dirty, has unpushed commits, or cannot be verified | never automatic — listed under **⚑ needs you: abandoned work** |
+
+Seeded `PROMPT.md`/`AGENTS.md` do not count as dirty. Every non-dry run appends one JSON line
+(`ts, host, ok, scanned, live, stale, active, errors, released[], needs_you[], duration_ms`) to
+`<projects>/.maestro/events/_system/reaper.jsonl`; a dry run writes nothing. The scheduled job
+(`skills/maestro/launchd/`) runs `sync && reap` every 300 s.
+
+### 14.7 Event hook points and the `events.mjs` contract
+
+`maestro.mjs` imports an optional sibling `./events.mjs` at start-up; absent or broken means
+every hook is a no-op. Hook points: claim acquire/steal/resume/release/force, heartbeat
+(throttled to one per 10 min per claim), `say`/`ask`/`answer` (`message`), `handoff`,
+`set --status`/`work`/`block`/`release`/`done` (`state`, `data.from`/`data.to`), conflict
+(`error`, `class: conflict`), reap (`claim`, `action: release`).
+
+```js
+appendEvent(evt, { projectsDir })   // sync (or returns a promise); must never throw into the caller
+// evt = { type, task, actor, session, client, data, refs, to }
+//   type    claim | heartbeat | message | handoff | state | error
+//   task    global id "repo/T-3", or null (fleet messages)
+//   actor   role-level id (claude@host); for messages, the message author
+//   session MAESTRO_SESSION | CLAUDE_SESSION_ID | random 8-hex
+//   client  resolved client or null;  data: type-specific;  refs: [mid…];  to: addressee or null
+cmdEmit(argv, ctx)  cmdStatus(argv, ctx)  cmdWho(argv, ctx)   // may return a number = exit code
+// ctx = { projectsDir, handle, repo /* registry entry or null */, host, actor, session }
+```
+
+`maestro emit|status|who` forward their raw arguments and `ctx`; without the module they print
+`events module not installed` and exit 1.
+
+### 14.8 Not in P1a
+
+WIP limits, tiers, `next`, auto-`say` on unblock (a `sync` diff), budget gates, `brief`.
