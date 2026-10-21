@@ -1964,18 +1964,31 @@ function cmdBoard(flags) {
 
 /* Every git call below may run inside a directory an agent could have shaped
    (a task worktree), so repo-config-driven execution hooks are switched off. */
-const GIT_HARDENING = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
+const GIT_HARDENING = [
+  '-c', 'core.fsmonitor=false',
+  '-c', 'safe.bareRepository=explicit',
+  '-c', 'core.hooksPath=/dev/null',
+  '-c', 'diff.external=',
+  '-c', 'submodule.recurse=false',
+];
 
 function gitOut(cwd, args) {
-  return execFileSync('git', [...GIT_HARDENING, '-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('git', [...GIT_HARDENING, '-C', cwd, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' },
+  });
 }
 
 /* The `worktree:` / `branch:` frontmatter values are plain text anyone (or any
-   agent) can edit, and `done`/`reap` act on them destructively. Only a worktree
-   Maestro could have made is trusted: under <projects>/.maestro/worktrees/, or
-   one git itself lists for the repo (never the main checkout). Anything else is
-   ignored — not inspected, not removed — with a warning. Returns the resolved
-   real path, or null. */
+   agent) can edit, and `done`/`reap` act on them destructively. A recorded
+   worktree is trusted only if BOTH hold: git itself lists it as a worktree of
+   THIS repo (never the main checkout), AND it is the path Maestro would have
+   made for this task (<projects>/.maestro/worktrees/<repo>/<task>) or at least
+   lies under the worktrees root. Another repo's worktree, or a stray directory
+   under the root, fails the first test. Anything else is ignored — not
+   inspected, not removed — with a warning. Returns the resolved real path, or
+   null. */
 function trustedWorktree(repo, taskId, recorded) {
   if (!recorded) return null;
   const real = (p) => {
@@ -1988,10 +2001,11 @@ function trustedWorktree(repo, taskId, recorded) {
   const target = real(String(recorded));
   const root = real(WORKTREES_ROOT);
   const main = real(repo.path);
-  const underRoot = target !== root && target.startsWith(root + path.sep);
+  const expected = real(path.join(WORKTREES_ROOT, slugify(repo.name), taskId));
+  const placedByMaestro = target === expected || (target !== root && target.startsWith(root + path.sep));
   const listed = target !== main && listGitWorktrees(repo.path).some((w) => real(w.path) === target);
-  if (underRoot || listed) return target;
-  warn(`${repo.name}/${taskId}: recorded worktree '${recorded}' is outside ${WORKTREES_ROOT} and not a git worktree of ${repo.name} — ignoring it (never inspected or removed)`);
+  if (listed && placedByMaestro) return target;
+  warn(`${repo.name}/${taskId}: recorded worktree '${recorded}' is not a git worktree of ${repo.name} under ${WORKTREES_ROOT} — ignoring it (never inspected or removed)`);
   return null;
 }
 
@@ -2025,7 +2039,7 @@ function defaultBranch(repoPath) {
    Maestro's own bookkeeping, which some repos track — when judging the MAIN
    checkout. */
 function dirtyLines(dir, { untracked = true, ignoreMaestro = false } = {}) {
-  const out = gitOut(dir, ['status', '--porcelain', untracked ? '--untracked-files=normal' : '--untracked-files=no']);
+  const out = gitOut(dir, ['status', '--porcelain', '--ignore-submodules', untracked ? '--untracked-files=normal' : '--untracked-files=no']);
   return out
     .split('\n')
     .filter(Boolean)

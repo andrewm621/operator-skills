@@ -577,7 +577,7 @@ test('done/reap never inspect or remove a worktree path outside the Maestro root
 
   // done: warns, merges the real branch, never touches the victim dir
   const r = env.ok(['done', t, '--repo', 'app']);
-  assert.match(r.stderr, new RegExp(`app/${t}: recorded worktree '${victim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' is outside`));
+  assert.match(r.stderr, new RegExp(`app/${t}: recorded worktree '${victim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' is not a git worktree`));
   assert.ok(existsSync(path.join(victim, 'precious.txt')), 'victim dir not removed');
   assert.equal(existsSync(marker), false, 'no git config command executed in the victim dir');
   assert.ok(existsSync(realWt), 'the real worktree is not what the task pointed at, so it is left alone too');
@@ -604,4 +604,34 @@ test('done/reap never inspect or remove a worktree path outside the Maestro root
   const b = env.run(['done', t3, '--repo', 'app']);
   assert.notEqual(b.status, 0);
   assert.match(b.stderr, /not a plain branch name/);
+}));
+
+test('a worktree path under the Maestro root is still untrusted unless git lists it for THIS repo', withEnv((env) => {
+  env.addRepo('app');
+  env.addRepo('other');
+  const other = env.task('other', 'neighbour');
+  env.ok(['work', other, '--repo', 'other']);
+  const neighbourWt = env.field('other', other, 'worktree'); // under the root, listed by `other`, not by `app`
+  writeFileSync(path.join(neighbourWt, 'precious.txt'), 'keep me\n');
+
+  const stray = path.join(env.projects, '.maestro', 'worktrees', 'app', 'T-77'); // under the root, listed by nobody
+  mkdirSync(stray, { recursive: true });
+  writeFileSync(path.join(stray, 'precious.txt'), 'keep me too\n');
+
+  for (const target of [neighbourWt, stray]) {
+    const t = env.task('app', `points at ${path.basename(target)}`);
+    env.ok(['work', t, '--repo', 'app']);
+    env.checkAllBoxes('app', t);
+    env.ok(['set', t, '--repo', 'app', '--status', 'review', '--worktree', target]);
+    const r = env.ok(['done', t, '--repo', 'app']);
+    assert.match(r.stderr, /is not a git worktree of app/);
+    assert.ok(existsSync(path.join(target, 'precious.txt')), `${target} left alone`);
+
+    const t2 = env.task('app', `reap ${path.basename(target)}`);
+    env.ok(['work', t2, '--repo', 'app']);
+    env.ok(['set', t2, '--repo', 'app', '--worktree', target]);
+    env.backdate('app', t2, 100);
+    assert.match(env.ok(['reap']).stdout, new RegExp(`needs you[\\s\\S]*app/${t2}[\\s\\S]*not a Maestro/git worktree`));
+    assert.ok(existsSync(env.claimFile('app', t2)));
+  }
 }));

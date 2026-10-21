@@ -614,8 +614,10 @@ call sets them. `release` keeps them (an open task that is still waiting stays n
      the command exits non-zero;
   3. `git worktree remove`, delete the branch, status `done`, claim released.
   `--no-merge` skips step 1–3's git work: status and claim only. A recorded `worktree:` is only
-  acted on if it lies under `<projects>/.maestro/worktrees/` or is a git worktree of the repo;
-  otherwise it is ignored with a warning. `branch:` must be a plain branch name.
+  acted on if git lists it as a worktree of that repo **and** it is the path Maestro would have
+  made for the task (or lies under `<projects>/.maestro/worktrees/`); otherwise it is ignored
+  with a warning and never inspected or removed. Git calls run with hooks, fsmonitor, external
+  diff, submodule recursion and system config disabled. `branch:` must be a plain branch name.
 
 `set --status done` remains a raw field edit that skips all of this.
 
