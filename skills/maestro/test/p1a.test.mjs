@@ -13,7 +13,10 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'maest
 
 const STUB_EVENTS = `
 import { appendFileSync } from 'node:fs';
-export function appendEvent(evt, opts) { appendFileSync(process.env.STUB_LOG, JSON.stringify({ evt, opts }) + '\\n'); }
+export function appendEvent(evt, opts) {
+  appendFileSync(process.env.STUB_LOG, JSON.stringify({ evt, opts }) + '\\n');
+  if (process.env.STUB_NEVER) return new Promise(() => {}); // a promise that never settles
+}
 export function cmdEmit(argv, ctx) { console.log(JSON.stringify({ fn: 'emit', argv, ctx })); return 3; }
 export function cmdStatus(argv, ctx) { console.log(JSON.stringify({ fn: 'status', argv, ctx })); }
 export function cmdWho(argv, ctx) { console.log(JSON.stringify({ fn: 'who', argv, ctx })); }
@@ -397,25 +400,50 @@ test('actor ids are role-level; claim records the session; --resume re-claims wi
   assert.equal(c.session, 'sess-aaaa1111');
   assert.equal(c.provider, 'claude');
 
-  // a plain second claim still fails; --resume as the same role succeeds
+  // a plain second claim still fails; --resume from the SAME session is fine
   assert.notEqual(env.run(['claim', t, '--repo', 'app']).status, 0);
-  const r = env.ok(['claim', t, '--resume', '--repo', 'app'], { extra: { MAESTRO_SESSION: 'sess-bbbb2222' } });
-  assert.match(r.stdout, /Resumed .* sess-aaaa1111 → sess-bbbb2222/);
+  env.ok(['claim', t, '--resume', '--repo', 'app']);
+
+  // a LIVE claim held by another session of the same role needs --takeover
+  const other = { extra: { MAESTRO_SESSION: 'sess-bbbb2222' } };
+  const refused = env.run(['claim', t, '--resume', '--repo', 'app'], other);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /another live session \(sess-aaaa1111/);
+  assert.equal(env.claim('app', t).session, 'sess-aaaa1111', 'refusal changes nothing');
+  const took = env.ok(['claim', t, '--resume', '--takeover', '--repo', 'app'], other);
+  assert.match(took.stdout, /Took over .* sess-aaaa1111 → sess-bbbb2222/);
   c = env.claim('app', t);
   assert.equal(c.session, 'sess-bbbb2222');
-  assert.equal(c.claimed_at !== undefined, true);
   assert.equal(env.field('app', t, 'status'), 'claimed');
 
+  // a STALE claim resumes freely from any session
+  env.backdate('app', t, 45);
+  const stale = env.ok(['claim', t, '--resume', '--repo', 'app'], { extra: { MAESTRO_SESSION: 'sess-cccc3333' } });
+  assert.match(stale.stdout, /Resumed .*claim was stale/);
+
   // other roles cannot resume it
-  const other = env.run(['claim', t, '--resume', '--repo', 'app'], { extra: { MAESTRO_PROVIDER: 'codex' } });
-  assert.notEqual(other.status, 0);
-  assert.match(other.stderr, /owned by claude@test/);
+  const otherRole = env.run(['claim', t, '--resume', '--repo', 'app'], { extra: { MAESTRO_PROVIDER: 'codex' } });
+  assert.notEqual(otherRole.status, 0);
+  assert.match(otherRole.stderr, /owned by claude@test/);
 
   // resume of nothing claims fresh; MAESTRO_PROVIDER picks the role
   const t2 = env.task('app', 'fresh');
   const r2 = env.ok(['claim', t2, '--resume', '--repo', 'app'], { extra: { MAESTRO_PROVIDER: 'codex' } });
   assert.match(r2.stdout, /No existing claim/);
   assert.equal(env.claim('app', t2).owner, 'codex@test');
+}));
+
+test('session id: MAESTRO_SESSION > CLAUDE_CODE_SESSION_ID > CLAUDE_SESSION_ID', withEnv((env) => {
+  env.addRepo('app');
+  const mk = (extra) => {
+    const t = env.task('app', 'sess');
+    env.ok(['claim', t, '--repo', 'app'], { extra });
+    return env.claim('app', t).session;
+  };
+  assert.equal(mk({ MAESTRO_SESSION: 'm-1', CLAUDE_CODE_SESSION_ID: 'cc-1', CLAUDE_SESSION_ID: 'old-1' }), 'm-1');
+  assert.equal(mk({ MAESTRO_SESSION: '', CLAUDE_CODE_SESSION_ID: 'cc-2', CLAUDE_SESSION_ID: 'old-2' }), 'cc-2');
+  assert.equal(mk({ MAESTRO_SESSION: '', CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: 'old-3' }), 'old-3');
+  assert.match(mk({ MAESTRO_SESSION: '', CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '' }), /^[0-9a-f]{8}$/);
 }));
 
 test('legacy owners (user@claude) still parse and display', withEnv((env) => {
@@ -577,11 +605,11 @@ test('done/reap never inspect or remove a worktree path outside the Maestro root
 
   // done: warns, merges the real branch, never touches the victim dir
   const r = env.ok(['done', t, '--repo', 'app']);
-  assert.match(r.stderr, new RegExp(`app/${t}: recorded worktree '${victim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' is not a git worktree`));
+  assert.match(r.stderr, new RegExp(`app/${t}: recorded worktree '${victim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' is not the worktree git has for branch`));
   assert.ok(existsSync(path.join(victim, 'precious.txt')), 'victim dir not removed');
   assert.equal(existsSync(marker), false, 'no git config command executed in the victim dir');
-  assert.ok(existsSync(realWt), 'the real worktree is not what the task pointed at, so it is left alone too');
-  assert.equal(env.field('app', t, 'worktree'), victim, 'field left as recorded');
+  assert.equal(existsSync(realWt), false, "the worktree git has for the task's branch is the one torn down");
+  assert.equal(env.field('app', t, 'worktree'), 'null', 'cleared because the git-derived worktree was removed');
 
   // reap: an untrusted worktree makes the claim "needs you", never auto-released
   const t2 = env.task('app', 'evil reap');
@@ -624,7 +652,7 @@ test('a worktree path under the Maestro root is still untrusted unless git lists
     env.checkAllBoxes('app', t);
     env.ok(['set', t, '--repo', 'app', '--status', 'review', '--worktree', target]);
     const r = env.ok(['done', t, '--repo', 'app']);
-    assert.match(r.stderr, /is not a git worktree of app/);
+    assert.match(r.stderr, /is not the worktree git has for branch/);
     assert.ok(existsSync(path.join(target, 'precious.txt')), `${target} left alone`);
 
     const t2 = env.task('app', `reap ${path.basename(target)}`);
@@ -634,4 +662,174 @@ test('a worktree path under the Maestro root is still untrusted unless git lists
     assert.match(env.ok(['reap']).stdout, new RegExp(`needs you[\\s\\S]*app/${t2}[\\s\\S]*not a Maestro/git worktree`));
     assert.ok(existsSync(env.claimFile('app', t2)));
   }
+}));
+
+/* ---- review fixes: cross-task worktree, tags, events, `--`, gate ---------------------------- */
+
+test("done on T-1 with worktree: pointing at T-2's live worktree leaves T-2 untouched and checks T-1's own", withEnv((env) => {
+  const repo = env.addRepo('app');
+  const t1 = env.task('app', 'victim writer');
+  const t2 = env.task('app', 'innocent bystander');
+  const wt1 = readyForReview(env, 'app', t1);
+  env.ok(['work', t2, '--repo', 'app']);
+  const wt2 = env.field('app', t2, 'worktree');
+  writeFileSync(path.join(wt2, 'gitignored-or-wip.txt'), 'must survive\n');
+  env.ok(['set', t1, '--repo', 'app', '--worktree', wt2]);
+
+  // T-1's OWN worktree is what gets dirty-checked, so uncommitted work there blocks done
+  writeFileSync(path.join(wt1, 'wip.txt'), 'uncommitted\n');
+  let r = env.run(['done', t1, '--repo', 'app']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /uncommitted/);
+  assert.ok(existsSync(path.join(wt2, 'gitignored-or-wip.txt')));
+
+  rmSync(path.join(wt1, 'wip.txt'));
+  r = env.ok(['done', t1, '--repo', 'app']);
+  assert.match(r.stdout, /worktree removed, branch deleted/);
+  assert.equal(existsSync(wt1), false, "T-1's own worktree torn down");
+  assert.equal(readFileSync(path.join(wt2, 'gitignored-or-wip.txt'), 'utf8'), 'must survive\n', "T-2's worktree untouched");
+  assert.ok(existsSync(env.claimFile('app', t2)));
+  assert.match(git(repo, 'branch', '--list', 'maestro/*'), /T-2/);
+}));
+
+test('done refuses a branch field that is not the task\'s own maestro branch', withEnv((env) => {
+  env.addRepo('app');
+  const t1 = env.task('app', 'one');
+  const t2 = env.task('app', 'two');
+  readyForReview(env, 'app', t1);
+  env.ok(['work', t2, '--repo', 'app']);
+  const b2 = env.field('app', t2, 'branch');
+  env.ok(['set', t1, '--repo', 'app', '--branch', b2]);
+  const r = env.run(['done', t1, '--repo', 'app']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /not this task's maestro\/T-1-\* branch/);
+}));
+
+test('a tag named like the task branch does not hijack merge or reap (refs/heads/ is used)', withEnv((env) => {
+  const repo = env.addRepo('app');
+  const t = env.task('app', 'tagged');
+  const wt = readyForReview(env, 'app', t);
+  const branch = env.field('app', t, 'branch');
+  git(repo, 'tag', branch, 'main'); // tag points at base; bare `branch` would now be ambiguous
+  const r = env.ok(['done', t, '--repo', 'app']);
+  assert.match(r.stdout, /branch deleted/);
+  assert.equal(readFileSync(path.join(repo, 'feature.txt'), 'utf8'), 'feature\n', 'the BRANCH was merged, not the tag');
+  assert.equal(existsSync(wt), false);
+}));
+
+test('steal and takeover events carry both prev_owner and from', withEnv({ events: true }, (env) => {
+  env.addRepo('app');
+  const t = env.task('app', 'stealable');
+  env.ok(['claim', t, '--repo', 'app', '--owner', 'old@box']);
+  env.backdate('app', t, 45);
+  env.ok(['claim', t, '--repo', 'app', '--steal']);
+  const steal = env.events().map((e) => e.evt).find((e) => e.data.action === 'steal');
+  assert.equal(steal.data.prev_owner, 'old@box');
+  assert.equal(steal.data.from, 'old@box');
+}));
+
+test('reap: recent-events check matches the 8-char lowercase session token in the file name', withEnv((env) => {
+  env.addRepo('app');
+  const live = env.task('app', 'silent but evented');
+  const quiet = env.task('app', 'silent');
+  const uuid = '7F3A9C1E-1111-2222-3333-444455556666';
+  env.ok(['claim', live, '--repo', 'app'], { extra: { MAESTRO_SESSION: uuid } });
+  env.ok(['claim', quiet, '--repo', 'app'], { extra: { MAESTRO_SESSION: 'ffffffff-0000-0000-0000-000000000000' } });
+  for (const t of [live, quiet]) env.backdate('app', t, 100);
+  const day = new Date().toISOString().slice(0, 10);
+  mkdirSync(path.join(env.projects, '.maestro', 'events', day), { recursive: true });
+  writeFileSync(path.join(env.projects, '.maestro', 'events', day, 'claude@test-7f3a9c1e.jsonl'), '{}\n');
+
+  const r = env.ok(['reap']);
+  assert.match(r.stdout, /1 with recent events, 1 released/);
+  assert.ok(existsSync(env.claimFile('app', live)), 'claim with a recent event file is left alone');
+  assert.equal(existsSync(env.claimFile('app', quiet)), false);
+}));
+
+test('`--` terminator: text starting with - is accepted after it, rejected without it', withEnv((env) => {
+  env.addRepo('app');
+  const t = env.task('app', 'dashes');
+  const bare = env.run(['say', t, '-5% churn', '--repo', 'app']);
+  assert.notEqual(bare.status, 0);
+  assert.match(bare.stderr, /starts with '-'.*after '--'/);
+
+  env.ok(['say', t, '--repo', 'app', '--', '--flaglike text']);
+  env.ok(['say', t, '--repo', 'app', '--', '-5% churn']);
+  const thread = env.ok(['read', t, '--repo', 'app']).stdout;
+  assert.match(thread, /say: --flaglike text/);
+  assert.match(thread, /say: -5% churn/);
+
+  env.ok(['block', t, '--by', '@andrew', '--repo', 'app', '--', '--needs a decision']);
+  assert.equal(env.field('app', t, 'blocked_reason'), '--needs a decision');
+  assert.notEqual(env.run(['block', t, '--by', '@andrew', '-x reason', '--repo', 'app']).status, 0);
+}));
+
+test('claim gate: a task the sync scan cannot read is not silently let through', withEnv((env) => {
+  const repo = env.addRepo('app');
+  env.task('app', 'fine');
+  mkdirSync(path.join(repo, '.maestro', 'tasks'), { recursive: true });
+  writeFileSync(path.join(repo, '.maestro', 'tasks', 'T-9-broken.md'), 'no frontmatter fences here\n');
+  const r = env.run(['claim', 'T-9', '--repo', 'app']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /could not evaluate readiness of T-9/);
+  assert.equal(existsSync(env.claimFile('app', 'T-9')), false);
+}));
+
+test('sync warns once about depends_on naming a task that does not exist', withEnv((env) => {
+  env.addRepo('app');
+  env.task('app', 'a', ['--depends-on', 'app/T-99']);
+  env.task('app', 'b', ['--depends-on', 'app/T-99,T-1']);
+  const r = env.ok(['sync']);
+  const hits = r.stderr.split('\n').filter((l) => /do not exist/.test(l));
+  assert.equal(hits.length, 1);
+  assert.match(hits[0], /app\/T-99 \(named by app\/T-1, app\/T-2\)/);
+}));
+
+test('events pending forever never hang the CLI (success and failure paths)', withEnv({ events: true }, (env) => {
+  env.addRepo('app');
+  const t = env.task('app', 'never settles', []);
+  const started = Date.now();
+  const ok = env.run(['claim', t, '--repo', 'app'], { extra: { STUB_NEVER: '1' } });
+  assert.equal(ok.status, 0, ok.out);
+  assert.ok(Date.now() - started < 4000);
+  // failure path after events were queued in the same process (merge conflict -> fail()): exit 1, never 13
+  const repo = env.repoPath('app');
+  const c = env.task('app', 'conflicting');
+  env.ok(['work', c, '--repo', 'app']);
+  const wt = env.field('app', c, 'worktree');
+  writeFileSync(path.join(wt, 'a.txt'), 'branch\n');
+  git(wt, 'commit', '-qam', 'b');
+  writeFileSync(path.join(repo, 'a.txt'), 'main\n');
+  git(repo, 'commit', '-qam', 'm');
+  env.checkAllBoxes('app', c);
+  env.ok(['set', c, '--repo', 'app', '--status', 'review']);
+  const bad = env.run(['done', c, '--repo', 'app'], { extra: { STUB_NEVER: '1' } });
+  assert.equal(bad.status, 1, bad.out);
+  assert.match(bad.stderr, /merge conflict/);
+  assert.equal(env.field('app', c, 'status'), 'blocked');
+}));
+
+test('policy.yaml: canonical pairs plus the tolerated item / header forms; reaper needs_you carries `since`', withEnv((env) => {
+  env.addRepo('a');
+  env.addRepo('b c');
+  env.addRepo('d');
+  writeFileSync(
+    path.join(env.projects, '.maestro', 'policy.yaml'),
+    'repos:\n  a: one\n  - "b c": two\n  three:\n    - d\nhard_terms:\n  - Acme Corp\n'
+  );
+  const ids = ['a', 'b c', 'd'].map((r) => [r, env.task(r, `t in ${r}`)]);
+  const idx = env.index();
+  assert.deepEqual(ids.map(([r, t]) => idx[`${r}/${t}`].client), ['one', 'two', 'three']);
+
+  // since = the claim's last heartbeat
+  const t = env.task('a', 'abandoned dirty');
+  env.ok(['work', t, '--repo', 'a']);
+  writeFileSync(path.join(env.field('a', t, 'worktree'), 'wip.txt'), 'x\n');
+  env.backdate('a', t, 100);
+  const hb = env.claim('a', t).heartbeat;
+  env.ok(['reap']);
+  const rec = JSON.parse(readFileSync(path.join(env.projects, '.maestro', 'events', '_system', 'reaper.jsonl'), 'utf8').trim());
+  assert.equal(rec.needs_you[0].id, `a/${t}`);
+  assert.equal(rec.needs_you[0].since, hb);
+  assert.deepEqual(Object.keys(rec.needs_you[0]).sort(), ['age_min', 'branch', 'id', 'owner', 'reason', 'since', 'status', 'worktree']);
 }));

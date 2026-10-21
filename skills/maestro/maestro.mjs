@@ -50,7 +50,7 @@
      owner.handle   env MAESTRO_HANDLE    default $USER    — the human's handle for asks/answers/inbox
      paths.projects env MAESTRO_PROJECTS  default ~/Projects — <projects>/.maestro holds the global state
    Identity (no config-file key): MAESTRO_PROVIDER (default claude), MAESTRO_HOST (default short
-   hostname), MAESTRO_SESSION / CLAUDE_SESSION_ID (default: random 8-hex per process).
+   hostname), MAESTRO_SESSION / CLAUDE_CODE_SESSION_ID / CLAUDE_SESSION_ID (default: random 8-hex per process).
 
    Data layout (docs/maestro-spec.md §4, docs/maestro-comms-spec.md §2):
      <projects>/.maestro/{registry.yaml, index.jsonl, board.md, worktrees/}  — global, derived
@@ -183,18 +183,27 @@ const SHORT_HOST =
 let sessionId = null;
 function currentSession() {
   if (!sessionId) {
-    const fromEnv = process.env.MAESTRO_SESSION || process.env.CLAUDE_SESSION_ID;
+    const fromEnv = process.env.MAESTRO_SESSION || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID;
     sessionId = fromEnv ? String(fromEnv).replace(/[^A-Za-z0-9_.-]+/g, '-') : randomBytes(4).toString('hex');
   }
   return sessionId;
 }
 
-function resolveProvider(flags) {
-  if (flags && typeof flags.provider === 'string') return flags.provider;
-  return process.env.MAESTRO_PROVIDER || 'claude';
+/* Provider for the default actor id: --provider, else MAESTRO_PROVIDER, else
+   claude (Claude Code sets CLAUDECODE=1; there is no reliable equivalent marker
+   for Codex/Cursor/Grok, so those must export MAESTRO_PROVIDER — `route`'s
+   launch strings do). */
+function envProvider() {
+  if (process.env.MAESTRO_PROVIDER) return process.env.MAESTRO_PROVIDER;
+  return 'claude';
 }
 
-function defaultActor(provider = process.env.MAESTRO_PROVIDER || 'claude') {
+function resolveProvider(flags) {
+  if (flags && typeof flags.provider === 'string') return flags.provider;
+  return envProvider();
+}
+
+function defaultActor(provider = envProvider()) {
   return `${provider}@${SHORT_HOST}`;
 }
 
@@ -226,8 +235,40 @@ function emitEvent(evt) {
 
 /* ---- small utilities ------------------------------------------------------ */
 
+/* Thrown by fail() only when an async appendEvent promise is still pending, so
+   the process can flush it (bounded) before exiting; see flushPendingEvents. */
+class ExitSignal extends Error {}
+
+const EVENT_FLUSH_TIMEOUT_MS = 500;
+
+/* Waits for pending event promises, but never longer than the timeout: a promise
+   that never settles must not hang a top-level await (Node would exit 13). */
+async function flushPendingEvents() {
+  if (!pendingEvents.length) return;
+  let timer;
+  await Promise.race([
+    Promise.allSettled(pendingEvents),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, EVENT_FLUSH_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
+process.on('uncaughtException', (err) => {
+  if (err instanceof ExitSignal) {
+    flushPendingEvents().finally(() => process.exit(1));
+    return;
+  }
+  console.error(err);
+  process.exit(1);
+});
+
 function fail(msg) {
   console.error(`maestro: ${msg}`);
+  // appendEvent is expected to be synchronous (spec §14.7). Only if an async one
+  // left a promise pending do we unwind to the handler above to flush it first.
+  if (pendingEvents.length) throw new ExitSignal();
   process.exit(1);
 }
 
@@ -250,11 +291,28 @@ function sleepMs(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/* Set by parseArgs: did the command line contain a bare `--`? Free-text arguments
+   that start with `-` are only accepted after it. */
+let sawTerminator = false;
+
+function checkText(text, what) {
+  if (typeof text === 'string' && text.startsWith('-') && !sawTerminator) {
+    fail(`${what} starts with '-', which is ambiguous with a flag — put it after '--' (e.g. maestro say T-1 -- "${text.slice(0, 24)}")`);
+  }
+}
+
 function parseArgs(argv) {
   const positional = [];
   const flags = {};
+  sawTerminator = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--') {
+      // Everything after a bare `--` is positional, even if it looks like a flag.
+      sawTerminator = true;
+      positional.push(...argv.slice(i + 1));
+      break;
+    }
     if (a.startsWith('--')) {
       const key = a.slice(2);
       const next = argv[i + 1];
@@ -439,20 +497,35 @@ function loadPolicy() {
     return policy;
   }
   let section = null;
+  let headerClient = null;
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.replace(/(^|\s)#.*$/, '');
     if (!line.trim()) continue;
     if (/^\S/.test(line)) {
       const m = line.match(/^([A-Za-z_][\w-]*):/);
       section = m ? m[1] : null;
+      headerClient = null;
       continue;
     }
     if (section !== 'repos') continue;
-    const m = line.match(/^\s+(?:"([^"]+)"|'([^']+)'|([^:]+?))\s*:\s*(.+?)\s*$/);
+    // Canonical form is `  repo: client`. Two looser shapes are tolerated so every
+    // reader of this file agrees: `  - repo: client`, and a `  client:` header
+    // followed by `    - repo` lines.
+    const item = line.match(/^\s+-\s+(?:"([^"]+)"|'([^']+)'|([^:]+?))\s*$/);
+    if (item) {
+      const repoName = (item[1] ?? item[2] ?? item[3]).trim();
+      if (headerClient && repoName) policy.repos[repoName] = headerClient;
+      continue;
+    }
+    const m = line.match(/^\s+(?:-\s+)?(?:"([^"]+)"|'([^']+)'|([^:]+?))\s*:\s*(.*?)\s*$/);
     if (!m) continue;
     const key = (m[1] ?? m[2] ?? m[3]).trim();
     const value = m[4].replace(/^(["'])(.*)\1$/, '$2').trim();
-    if (key && value && value !== 'null' && value !== '~') policy.repos[key] = value;
+    if (!value) {
+      headerClient = key || null;
+    } else if (key && value !== 'null' && value !== '~') {
+      policy.repos[key] = value;
+    }
   }
   return policy;
 }
@@ -565,6 +638,7 @@ function cmdInit() {
 function cmdNew(positional, flags) {
   const title = positional[0];
   if (!title) fail('usage: maestro new "<title>" [--repo R] [--provider P] [--after T-x] [--priority N]');
+  checkText(title, 'title');
 
   const registry = loadRegistry();
   const repo = resolveRepo(registry, flags.repo);
@@ -626,7 +700,7 @@ function cmdNew(positional, flags) {
    (a restarted session picking its own work back up): no steal, status left
    alone, only the session/pid/heartbeat are refreshed. A claim held by any other
    owner falls through to the normal live/stale rules. */
-function claimTask(repo, taskId, taskPath, { owner, provider, steal, resume }) {
+function claimTask(repo, taskId, taskPath, { owner, provider, steal, resume, takeover }) {
   const locksDir = path.join(repo.path, '.maestro', 'locks');
   mkdirSync(locksDir, { recursive: true });
   const lockDir = path.join(locksDir, `${taskId}.claim.lock`);
@@ -674,12 +748,21 @@ function claimTask(repo, taskId, taskPath, { owner, provider, steal, resume }) {
   const isStale = !existing || Number.isNaN(heartbeatMs) || Date.now() - heartbeatMs > ttlMs;
 
   if (resume && existing && existing.owner === owner) {
+    const previousSession = existing.session ?? null;
+    // Role-level ids are shared by every session of a role, so a LIVE claim held
+    // by a different session may well still be running: that needs --takeover.
+    const takingOver = !isStale && previousSession !== null && previousSession !== currentSession();
+    if (takingOver && !takeover) {
+      fail(
+        `claim FAILED — ${taskId} is held by ${owner} in another live session (${previousSession}, heartbeat ${existing.heartbeat}). If that session is dead, rerun with --takeover; otherwise pick another task.`
+      );
+    }
     const stamp = isoSeconds(new Date());
     const claim = { ...existing, provider, session: currentSession(), pid: process.pid, heartbeat: stamp, resumed_at: stamp };
     writeFileSync(claimFile, `${JSON.stringify(claim, null, 2)}\n`);
-    const previousSession = existing.session ?? null;
-    announce('resume', { prev_session: previousSession, was_stale: isStale });
-    return { claim, stolen: false, resumed: true, previousSession, wasStale: isStale };
+    if (takingOver) announce('steal', { takeover: true, prev_owner: owner, from: owner, prev_session: previousSession });
+    else announce('resume', { prev_session: previousSession, was_stale: isStale });
+    return { claim, stolen: false, resumed: true, takenOver: takingOver, previousSession, wasStale: isStale };
   }
 
   if (!isStale) {
@@ -695,7 +778,7 @@ function claimTask(repo, taskId, taskPath, { owner, provider, steal, resume }) {
   mkdirSync(lockDir);
   const claim = writeClaim();
   setTaskFields(taskPath, { status: 'claimed', owner });
-  announce('steal', { prev_owner: existing?.owner ?? null });
+  announce('steal', { prev_owner: existing?.owner ?? null, from: existing?.owner ?? null });
   return { claim, stolen: true, resumed: false, previousOwner: existing?.owner };
 }
 
@@ -709,7 +792,15 @@ function enforceReady(registry, repo, taskId, flags, verb) {
   const rows = loadTaskRows(registry, { quiet: true });
   annotateReadiness(rows);
   const row = rows.find((r) => r.repoName === repo.name && r.taskId === taskId);
-  if (!row || !row.waitingOn.length) return null;
+  if (!row) {
+    // The sync scan skipped this task (malformed frontmatter?): readiness is unknowable.
+    if (flags.force) {
+      warn(`--force: ${verb} ${taskId} although its readiness could not be evaluated`);
+      return ['unknown'];
+    }
+    fail(`${verb} refused — could not evaluate readiness of ${taskId} (is its task file malformed? try 'maestro sync'). Rerun with --force (logged) to override.`);
+  }
+  if (!row.waitingOn.length) return null;
   const waiting = row.waitingOn.map((w) => displayRef(w, repo.name)).join(', ');
   if (flags.force) {
     warn(`--force: ${verb} ${taskId} although it is waiting on ${waiting}`);
@@ -732,7 +823,7 @@ function noteForced(repo, taskId, taskPath, owner, waitingOn, verb) {
 
 function cmdClaim(positional, flags) {
   const taskId = positional[0];
-  if (!taskId) fail('usage: maestro claim T-<id> [--repo R] [--owner O] [--provider P] [--steal] [--resume] [--force]');
+  if (!taskId) fail('usage: maestro claim T-<id> [--repo R] [--owner O] [--provider P] [--steal] [--resume [--takeover]] [--force]');
 
   const registry = loadRegistry();
   const repo = resolveRepo(registry, flags.repo);
@@ -749,12 +840,12 @@ function cmdClaim(positional, flags) {
   const resumingOwn = resume && readClaim(repo, taskId)?.owner === owner;
   const forced = resumingOwn ? null : enforceReady(registry, repo, taskId, flags, 'claim');
 
-  const result = claimTask(repo, taskId, taskPath, { owner, provider, steal, resume });
+  const result = claimTask(repo, taskId, taskPath, { owner, provider, steal, resume, takeover: !!flags.takeover });
   if (forced) noteForced(repo, taskId, taskPath, owner, forced, 'claim');
 
   if (result.resumed) {
     console.log(
-      `Resumed ${taskId} as ${owner} (session ${result.previousSession ?? 'unknown'} → ${currentSession()}${result.wasStale ? ', claim was stale' : ''}) (${repo.name})`
+      `${result.takenOver ? 'Took over' : 'Resumed'} ${taskId} as ${owner} (session ${result.previousSession ?? 'unknown'} → ${currentSession()}${result.wasStale ? ', claim was stale' : ''}) (${repo.name})`
     );
   } else if (result.stolen) {
     console.log(`Stole stale claim on ${taskId} (was ${result.previousOwner ?? 'unknown'}) — now owned by ${owner} (${repo.name})`);
@@ -1245,8 +1336,8 @@ function releaseClaim(repo, taskId, taskPath) {
   }
 }
 
-function seedTask(repo, taskId, taskPath, { owner, provider, steal, resume }) {
-  const claimResult = claimTask(repo, taskId, taskPath, { owner, provider, steal, resume });
+function seedTask(repo, taskId, taskPath, { owner, provider, steal, resume, takeover }) {
+  const claimResult = claimTask(repo, taskId, taskPath, { owner, provider, steal, resume, takeover });
 
   try {
     const { data, body } = parseFrontmatter(readFileSync(taskPath, 'utf8'));
@@ -1271,7 +1362,7 @@ function seedTask(repo, taskId, taskPath, { owner, provider, steal, resume }) {
 
 function cmdWork(positional, flags) {
   const taskId = positional[0];
-  if (!taskId) fail('usage: maestro work T-<id> [--repo R] [--owner O] [--provider P] [--steal] [--resume] [--force]');
+  if (!taskId) fail('usage: maestro work T-<id> [--repo R] [--owner O] [--provider P] [--steal] [--resume [--takeover]] [--force]');
 
   const registry = loadRegistry();
   const repo = resolveRepo(registry, flags.repo);
@@ -1293,6 +1384,7 @@ function cmdWork(positional, flags) {
     provider,
     steal,
     resume,
+    takeover: !!flags.takeover,
   });
   if (forced) noteForced(repo, taskId, taskPath, owner, forced, 'work');
 
@@ -1354,14 +1446,14 @@ function cmdRoute(positional, flags) {
     console.log(`  1. Run /handoff ${taskId} to create the GitHub issue, then record it:`);
     console.log(`     node maestro.mjs set ${taskId} --repo "${repo.name}" --issue gh#<n>`);
     console.log('  2. Launch string (references the issue created above):');
-    console.log(`     cd "${worktreePath}" && codex`);
+    console.log(`     cd "${worktreePath}" && MAESTRO_PROVIDER=codex codex`);
   } else if (provider === 'cursor') {
     const adapter = ADAPTERS.cursor;
     const advisory = binaryAdvisory(adapter.bin);
     if (advisory) console.log(advisory);
     console.log('Launch string (brief piped via stdin — a long PROMPT.md can exceed CLI arg limits):');
     console.log(
-      `  cd "${worktreePath}" && cat PROMPT.md | ${adapter.bin} ${adapter.prompt_flag} "Execute the attached task brief" ${adapter.force_flag} --output-format json`
+      `  cd "${worktreePath}" && cat PROMPT.md | MAESTRO_PROVIDER=cursor ${adapter.bin} ${adapter.prompt_flag} "Execute the attached task brief" ${adapter.force_flag} --output-format json`
     );
   } else if (provider === 'grok') {
     const adapter = ADAPTERS.grok;
@@ -1371,7 +1463,7 @@ function cmdRoute(positional, flags) {
       "Launch string (brief piped via stdin; --cwd points at our own pre-seeded worktree — never grok's own -w worktree creation, which would double-nest):"
     );
     console.log(
-      `  cd "${worktreePath}" && cat PROMPT.md | ${adapter.bin} ${adapter.prompt_flag} "Execute the attached task brief" ${adapter.folder_flag} . ${adapter.force_flag}`
+      `  cd "${worktreePath}" && cat PROMPT.md | MAESTRO_PROVIDER=grok ${adapter.bin} ${adapter.prompt_flag} "Execute the attached task brief" ${adapter.folder_flag} . ${adapter.force_flag}`
     );
   }
 }
@@ -1474,7 +1566,8 @@ function channelLabelFor(repo, target) {
 function cmdSay(positional, flags) {
   const targetArg = positional[0];
   const text = positional[1];
-  if (!targetArg || !text) fail('usage: maestro say <T-id|fleet> "text" [--repo R]');
+  if (!targetArg || !text) fail('usage: maestro say <T-id|fleet> "text" [--repo R]   (text starting with "-" goes after --)');
+  checkText(text, 'say text');
 
   const registry = loadRegistry();
   const { repo, target } = resolveChannelTarget(registry, targetArg, flags.repo);
@@ -1514,7 +1607,8 @@ function cmdRead(positional, flags) {
 function cmdAsk(positional, flags) {
   const targetArg = positional[0];
   const text = positional[1];
-  if (!targetArg || !text) fail('usage: maestro ask <T-id|fleet> "question" [--to who] [--repo R]');
+  if (!targetArg || !text) fail('usage: maestro ask <T-id|fleet> "question" [--to who] [--repo R]   (text starting with "-" goes after --)');
+  checkText(text, 'ask text');
 
   const registry = loadRegistry();
   const { repo, target } = resolveChannelTarget(registry, targetArg, flags.repo);
@@ -1529,7 +1623,8 @@ function cmdAsk(positional, flags) {
 function cmdAnswer(positional, flags) {
   const mid = positional[0];
   const text = positional[1];
-  if (!mid || !text) fail('usage: maestro answer <M-id> "text" [--repo R]');
+  if (!mid || !text) fail('usage: maestro answer <M-id> "text" [--repo R]   (text starting with "-" goes after --)');
+  checkText(text, 'answer text');
 
   const registry = loadRegistry();
   const { repo, target, channelPath } = resolveChannelForMessageId(registry, mid, flags.repo);
@@ -1617,6 +1712,7 @@ function cmdHandoff(positional, flags) {
   if (!targetArg || !text || typeof flags.to !== 'string' || !flags.to) {
     fail('usage: maestro handoff <T-id|fleet> --to <who> "text" [--repo R]');
   }
+  checkText(text, 'handoff text');
 
   const registry = loadRegistry();
   const { repo, target } = resolveChannelTarget(registry, targetArg, flags.repo);
@@ -1797,13 +1893,21 @@ function findDependencyCycles(rows, byId) {
                  (a blocked_by that names a done task counts as resolved)
      ready     = status is `open` AND waitingOn is empty
    A task in a dependency cycle is never ready and waits on ['cycle'].
-   Returns the cycles found (arrays of global ids) so the caller can warn. */
+   Returns { cycles, missing }: the cycles found (arrays of global ids) and a
+   Map of depends_on targets that name no known task -> the tasks naming them,
+   so the caller can warn once. */
 function annotateReadiness(rows) {
   const byId = new Map(rows.map((r) => [r.globalId, r]));
   for (const r of rows) r.dependsOn = r.dependsOn.map((d) => normalizeTaskRef(d, r.repoName)).filter(Boolean);
 
   const cycles = findDependencyCycles(rows, byId);
   const cyclic = new Set(cycles.flat());
+  const missing = new Map();
+  for (const r of rows) {
+    for (const dep of r.dependsOn) {
+      if (!byId.has(dep)) missing.set(dep, [...(missing.get(dep) ?? []), r.globalId]);
+    }
+  }
 
   for (const r of rows) {
     if (r.status === 'done') {
@@ -1834,14 +1938,19 @@ function annotateReadiness(rows) {
     r.waitingOn = waiting;
     r.ready = r.status === 'open' && waiting.length === 0;
   }
-  return cycles;
+  return { cycles, missing };
 }
 
 function cmdSync() {
   const registry = loadRegistry();
   const rows = loadTaskRows(registry);
-  for (const cycle of annotateReadiness(rows)) {
+  const { cycles, missing } = annotateReadiness(rows);
+  for (const cycle of cycles) {
     warn(`dependency cycle: ${[...cycle, cycle[0]].join(' -> ')} (these tasks are not ready)`);
+  }
+  if (missing.size) {
+    const list = [...missing].map(([dep, by]) => `${dep} (named by ${by.join(', ')})`).join('; ');
+    warn(`depends_on names ${missing.size} task(s) that do not exist — they never resolve: ${list}`);
   }
 
   const indexLines = rows.map((r) =>
@@ -1981,33 +2090,43 @@ function gitOut(cwd, args) {
 }
 
 /* The `worktree:` / `branch:` frontmatter values are plain text anyone (or any
-   agent) can edit, and `done`/`reap` act on them destructively. A recorded
-   worktree is trusted only if BOTH hold: git itself lists it as a worktree of
-   THIS repo (never the main checkout), AND it is the path Maestro would have
-   made for this task (<projects>/.maestro/worktrees/<repo>/<task>) or at least
-   lies under the worktrees root. Another repo's worktree, or a stray directory
-   under the root, fails the first test. Anything else is ignored — not
-   inspected, not removed — with a warning. Returns the resolved real path, or
-   null. */
-function trustedWorktree(repo, taskId, recorded) {
-  if (!recorded) return null;
-  const real = (p) => {
-    try {
-      return realpathSync(p);
-    } catch {
-      return path.resolve(p);
-    }
-  };
-  const target = real(String(recorded));
-  const root = real(WORKTREES_ROOT);
-  const main = real(repo.path);
-  const expected = real(path.join(WORKTREES_ROOT, slugify(repo.name), taskId));
-  const placedByMaestro = target === expected || (target !== root && target.startsWith(root + path.sep));
-  const listed = target !== main && listGitWorktrees(repo.path).some((w) => real(w.path) === target);
-  if (listed && placedByMaestro) return target;
-  warn(`${repo.name}/${taskId}: recorded worktree '${recorded}' is not a git worktree of ${repo.name} under ${WORKTREES_ROOT} — ignoring it (never inspected or removed)`);
+   agent) can edit, and `done`/`reap` act on them destructively — so nothing
+   destructive is ever driven by `worktree:`. The worktree to inspect or remove
+   is DERIVED FROM GIT: the entry in `git worktree list` whose branch is the
+   task's recorded branch, and only if it sits at the exact path Maestro creates
+   for this task (<projects>/.maestro/worktrees/<repo>/<task>) and is not the
+   main checkout. The recorded `worktree:` value is consulted only to warn when
+   it disagrees. Returns the resolved real path, or null. */
+const realPath = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+function taskWorktree(repo, taskId, data) {
+  if (!safeBranchName(data.branch)) return null;
+  const expected = realPath(path.join(WORKTREES_ROOT, slugify(repo.name), taskId));
+  const main = realPath(repo.path);
+  for (const w of listGitWorktrees(repo.path)) {
+    if (w.branch !== data.branch) continue;
+    const p = realPath(w.path);
+    if (p !== main && p === expected) return p;
+  }
   return null;
 }
+
+/* True (with a warning) when the task file records a worktree that exists on
+   disk but is not the one git derived — it is then ignored, never touched. */
+function recordedWorktreeDisagrees(repo, taskId, data, derived) {
+  if (!data.worktree || !existsSync(String(data.worktree))) return false;
+  if (derived && realPath(String(data.worktree)) === derived) return false;
+  warn(`${repo.name}/${taskId}: recorded worktree '${data.worktree}' is not the worktree git has for branch '${data.branch ?? '(none)'}' — ignoring it (never inspected or removed)`);
+  return true;
+}
+
+const headRef = (branch) => `refs/heads/${branch}`;
 
 /* Branch names go straight into git argv; refuse anything option-shaped. */
 function safeBranchName(branch) {
@@ -2064,16 +2183,14 @@ function dirtyLines(dir, { untracked = true, ignoreMaestro = false } = {}) {
    which callers treat as not-clean. */
 function inspectWork(repo, data) {
   const out = { worktree: data.worktree ?? null, branch: data.branch ?? null, dirty: [], ahead: 0, unpushed: 0, unknown: null };
-  if (out.worktree) {
-    const wt = trustedWorktree(repo, data.id ?? '?', out.worktree);
-    if (!wt) {
-      out.unknown = 'recorded worktree is not a Maestro/git worktree of this repo (not inspected)';
-    } else if (existsSync(wt)) {
-      try {
-        out.dirty = dirtyLines(wt);
-      } catch (e) {
-        out.unknown = `cannot inspect worktree: ${gitErr(e)}`;
-      }
+  const wt = taskWorktree(repo, data.id ?? '?', data);
+  if (recordedWorktreeDisagrees(repo, data.id ?? '?', data, wt)) {
+    out.unknown = 'recorded worktree is not a Maestro/git worktree of this repo (not inspected)';
+  } else if (wt && existsSync(wt)) {
+    try {
+      out.dirty = dirtyLines(wt);
+    } catch (e) {
+      out.unknown = `cannot inspect worktree: ${gitErr(e)}`;
     }
   }
   if (out.branch && !safeBranchName(out.branch)) {
@@ -2084,9 +2201,9 @@ function inspectWork(repo, data) {
       out.unknown = 'cannot determine the default branch';
     } else {
       try {
-        out.ahead = Number(gitOut(repo.path, ['rev-list', '--count', `${base}..${out.branch}`]).trim());
+        out.ahead = Number(gitOut(repo.path, ['rev-list', '--count', `${headRef(base)}..${headRef(out.branch)}`]).trim());
         if (out.ahead > 0) {
-          out.unpushed = Number(gitOut(repo.path, ['rev-list', '--count', `${base}..${out.branch}`, '--not', '--remotes']).trim());
+          out.unpushed = Number(gitOut(repo.path, ['rev-list', '--count', `${headRef(base)}..${headRef(out.branch)}`, '--not', '--remotes']).trim());
         }
       } catch (e) {
         out.unknown = `cannot compare branch: ${gitErr(e)}`;
@@ -2140,8 +2257,9 @@ function cmdBlock(positional, flags) {
   const ref = positional[0];
   const reason = positional[1];
   if (!ref || typeof flags.by !== 'string' || !reason) {
-    fail('usage: maestro block T-<id> --by <@person|external:x|resource:x|T-id>[,…] "reason" [--repo R]');
+    fail('usage: maestro block T-<id> --by <@person|external:x|resource:x|T-id>[,…] "reason" [--repo R]   (a reason starting with "-" goes after --)');
   }
+  checkText(reason, 'block reason');
   const blockers = parseListFlag(flags.by);
   if (!blockers.length) fail('--by needs at least one blocker');
   for (const b of blockers) {
@@ -2250,7 +2368,7 @@ function mergeTaskBranch(repo, taskId, taskPath, data, actor, worktree) {
   }
 
   try {
-    gitOut(repo.path, ['merge', '--no-edit', '-m', `Merge ${branch} (${repo.name}/${taskId})`, branch]);
+    gitOut(repo.path, ['merge', '--no-edit', '-m', `Merge ${branch} (${repo.name}/${taskId})`, headRef(branch)]);
     return;
   } catch (e) {
     const detail = gitErr(e);
@@ -2320,11 +2438,17 @@ function cmdDone(positional, flags) {
 
   let merged = false;
   let tornDown = false;
-  const worktree = trustedWorktree(repo, taskId, data.worktree);
+  let branchDeleted = false;
   if (!noMerge) {
     if (data.branch && !safeBranchName(data.branch)) {
       fail(`done refused for ${taskId}: recorded branch '${data.branch}' is not a plain branch name`);
     }
+    if (data.branch && !data.branch.startsWith(`maestro/${taskId}-`)) {
+      fail(`done refused for ${taskId}: recorded branch '${data.branch}' is not this task's maestro/${taskId}-* branch — merge it by hand and use --no-merge`);
+    }
+    // Destructive steps act on the worktree git derives for this branch, never on `worktree:`.
+    const worktree = taskWorktree(repo, taskId, data);
+    recordedWorktreeDisagrees(repo, taskId, data, worktree);
     if (!data.branch || !gitBranchExists(repo.path, data.branch)) {
       console.log(`note: ${taskId} has no task branch to merge (branch: ${data.branch ?? 'unset'}) — marking done without a merge`);
     } else {
@@ -2337,7 +2461,7 @@ function cmdDone(positional, flags) {
         } catch (e) {
           warn(`merged, but 'git worktree remove' failed for ${worktree}: ${gitErr(e)} — remove it by hand`);
         }
-      } else if (worktree || !data.worktree) {
+      } else {
         try {
           gitOut(repo.path, ['worktree', 'prune']);
         } catch {
@@ -2345,7 +2469,8 @@ function cmdDone(positional, flags) {
         }
       }
       try {
-        gitOut(repo.path, ['branch', '-d', data.branch]);
+        gitOut(repo.path, ['branch', '-d', '--', data.branch]);
+        branchDeleted = true;
       } catch (e) {
         warn(`merged, but could not delete branch ${data.branch}: ${gitErr(e)}`);
       }
@@ -2369,16 +2494,31 @@ function cmdDone(positional, flags) {
 
   console.log(`Done ${taskId} (${repo.name}).`);
   if (noMerge) console.log(`  --no-merge: branch ${data.branch ?? '(none)'} and worktree ${data.worktree ?? '(none)'} left as they were; claim released.`);
-  else if (merged) console.log(`  merged ${data.branch} into the default branch${tornDown ? ', worktree removed' : ''}, branch deleted; claim released.`);
+  else if (merged) {
+    console.log(
+      `  merged ${data.branch} into the default branch${tornDown ? ', worktree removed' : ', worktree NOT removed'}${branchDeleted ? ', branch deleted' : ', branch NOT deleted'}; claim released.`
+    );
+  }
   else console.log('  claim released.');
 }
 
-/* Has the claim's session written an event file lately? Matches on the session
-   token inside file names under events/<day>/ (events.mjs names files
-   <actor>-<session>.jsonl). Only claims that recorded a session can be checked. */
+/* Has the claim's session written an event file lately? events.mjs names its
+   files <actor>-<token>.jsonl, where token is the first 8 chars of the session,
+   lowercased (it exports sessionFileToken(); the same rule is the fallback here).
+   Only claims that recorded a session can be checked. */
+function sessionFileToken(session) {
+  try {
+    const t = eventsModule?.sessionFileToken?.(session);
+    if (typeof t === 'string' && t) return t;
+  } catch {
+    /* fall back to the documented rule */
+  }
+  return String(session).slice(0, 8).toLowerCase();
+}
+
 function hasRecentEvents(claim, windowMs) {
-  const session = claim.session ? String(claim.session) : '';
-  if (session.length < 6) return false;
+  if (!claim.session) return false;
+  const suffix = `-${sessionFileToken(claim.session)}.jsonl`;
   let days;
   try {
     days = readdirSync(EVENTS_DIR).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-2);
@@ -2393,7 +2533,7 @@ function hasRecentEvents(claim, windowMs) {
       continue;
     }
     for (const f of files) {
-      if (!f.includes(session)) continue;
+      if (!f.endsWith(suffix)) continue;
       try {
         if (Date.now() - statSync(path.join(EVENTS_DIR, day, f)).mtimeMs < windowMs) return true;
       } catch {
@@ -2456,7 +2596,7 @@ function cmdReap(positional, flags) {
         const work = inspectWork(repo, data);
         const risk = describeWork(work);
         if (risk) {
-          needsYou.push({ id: globalId, owner: claim.owner ?? null, status: data.status ?? null, age_min: ageMin, worktree: work.worktree, branch: work.branch, reason: risk });
+          needsYou.push({ id: globalId, owner: claim.owner ?? null, status: data.status ?? null, since: Number.isNaN(heartbeatMs) ? null : isoSeconds(new Date(heartbeatMs)), age_min: ageMin, worktree: work.worktree, branch: work.branch, reason: risk });
           continue;
         }
         released.push({ id: globalId, owner: claim.owner ?? null, age_min: ageMin });
@@ -2990,4 +3130,4 @@ switch (sub) {
     fail(`unknown subcommand '${sub}'. Supported: ${SUPPORTED_SUBCOMMANDS}.`);
 }
 
-await Promise.allSettled(pendingEvents);
+await flushPendingEvents();
