@@ -481,8 +481,8 @@ function resolveRepo(registry, name) {
 /* ---- policy.yaml (hand-kept, flat; spec §14.5) ------------------------------------
    Only the `repos:` map (repo name -> client) is read in P1a:
      repos:
-       agencyos: rebel-ops
-       "liberty networking": liberty
+       alpha: acme
+       "beta app": globex
    Same lenient style as registry.yaml: no general YAML, unknown sections and
    deeper-nested lines are ignored, a missing file means an empty map. */
 let policyCache = null;
