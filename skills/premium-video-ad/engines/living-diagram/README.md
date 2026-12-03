@@ -18,16 +18,17 @@ Everything content-specific lives in one config file per video. The engine keeps
 Step 0 from `SKILL.md` (copy this folder, `npm i playwright-core @fontsource-variable/fraunces @fontsource-variable/inter`, a venv with `numpy scipy`), then:
 
 ```bash
-node render.mjs pace example copy.json && python3 ../../tools/pace.py copy.json   # copy passes read-aloud-twice?
+node render.mjs pace example                                                       # -> pace.example.json
+python3 <skill>/tools/pace.py pace.example.json                                    # copy passes read-aloud-twice?
 node render.mjs frames example frames 3 12 20 35 56 69 81 96                       # style frames, 16:9
 node render.mjs frames example:v frames-v 3 12 20 35 56 69 81 96                   # same, 9:16
 node render.mjs check example && node render.mjs check example:v                   # orphans, cut text and node boxes, overlaps, 9:16 safe zone
-node render.mjs cues example                                                       # cues.example.json
+node render.mjs cues example                                                       # cues.example.json (audio before video, which muxes it)
 .venv/bin/python soundtrack.py cues.example.json out/example.wav
-node render.mjs video example out/example-16x9.mp4 --audio out/example.wav --jobs 4
-node render.mjs video example:v out/example-9x16.mp4 --audio out/example.wav --jobs 4
+node render.mjs video example out/example-16x9.mp4 --wav out/example.wav --jobs 4
+node render.mjs video example:v out/example-9x16.mp4 --wav out/example.wav --jobs 4
 node render.mjs scenes example                                                     # scene ids and times
-node render.mjs video example out/example-16x9.mp4 path --audio out/example.wav    # re-render one scene, re-concat
+node render.mjs video example out/example-16x9.mp4 path --wav out/example.wav    # re-render one scene, re-concat
 ```
 
 - Frames and video are encoded as TV-range `yuv420p` BT.709 (Chrome screenshots are full range). Scene parts land in `out/parts-<config>[-v]/`; delete them after delivery.
@@ -76,7 +77,7 @@ For each caption before the dive it frames everything drawn so far if that still
 
 ## Vertical 9:16
 
-`:v` (or `&f=v`) is a real relayout, not a crop: larger type (body 40 to 60 px), a paper band over the top 250 px and under the captions, captions at x 100 to 940 ending at y 1500, the legend at y 250 with a paper backdrop that grows while it is visible. Put the vertical geometry in `vertical`: chain top to bottom, the comparison as two columns, the path as a switchback, the timeline as a vertical axis with dots running down a lane, spokes going down with dates as diamonds. Timings stay identical, so one WAV serves both. Check with `node render.mjs check <config>:v`: it reports visible text outside y 250 to 1500 or right of x 940, text or node boxes cut by the frame edge, text overlapping text or timeline dots, and one-word last lines. Text hidden under the paper bands is ignored.
+`:v` (or `--v` on `render.mjs`, `&f=v` on the page) is a real relayout, not a crop: larger type (body 40 to 60 px), a paper band over the top 250 px and under the captions, captions at x 100 to 940 ending at y 1500, the legend at y 250 with a paper backdrop that grows while it is visible. Put the vertical geometry in `vertical`: chain top to bottom, the comparison as two columns, the path as a switchback, the timeline as a vertical axis with dots running down a lane, spokes going down with dates as diamonds. Timings stay identical, so one WAV serves both. Check with `node render.mjs check <config>:v`: it reports visible text outside y 250 to 1500 or right of x 940, text or node boxes cut by the frame edge, text overlapping text or timeline dots, and one-word last lines, and exits 1 when it finds any. Text hidden under the paper bands is ignored.
 
 ## Soundtrack
 

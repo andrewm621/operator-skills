@@ -140,8 +140,9 @@ const CFG=qs.get("c")||"example";
 const V=qs.get("f")==="v"||qs.get("v")==="1";
 let resolveReady; window.ready=new Promise(r=>resolveReady=r);
 const scr=document.createElement("script"); scr.src="config."+CFG+".js";
-scr.onload=()=>boot().then(resolveReady).catch(e=>{ console.error(e); window.bootError=String(e&&e.stack||e); resolveReady(); });
-scr.onerror=()=>{ window.bootError="config."+CFG+".js not found"; resolveReady(); };
+const fail=e=>{ console.error(e); window.bootError=String(e&&e.stack||e); resolveReady(false); };
+scr.onload=()=>{ try{ boot().then(()=>resolveReady(true),fail); }catch(e){ fail(e); } };
+scr.onerror=()=>fail("config."+CFG+".js not found");
 document.head.appendChild(scr);
 
 /* ============ helpers ============ */

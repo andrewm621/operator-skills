@@ -69,7 +69,7 @@ All three share a warm paper background, indigo ink, a gold accent, teal for "do
 |---|---|---|---|---|
 | **Living diagram** | Ink nodes and arrows that draw themselves; italic labels on the lines ("funds", "leads") | The camera *is* the explanation: dive into one node to show its insides, pull out to show the whole | Who does what among several organizations | Reads a bit like a work presentation; the final frame is dense |
 | **Year on the map** | A place (a stylized state map) above a calendar ribbon; a playhead drives the map | Dots bloom on the map as the calendar advances; dive into one dot, and the calendar zooms from months to weeks with it | Scale, geography, a year-long timeline | The most text; it can feel like a report |
-| **Picture book** | Chapter pages ("Week 1", "Week 4") with flat cut-paper illustrations, sticky notes, rubber stamps, marker underlines and page turns | One big pull-back late in the story: one person's tile becomes 1 of 24 | Warmth and a non-technical audience; the most distinct from any template | Scale lands less hard (the pull-back fixes most of it) |
+| **Picture book** | Chapter pages ("Week 1", "Week 4") with flat cut-paper illustrations, sticky notes, rubber stamps, marker underlines and page turns | One big pull-back late in the story: one person's tile becomes 1 of 32 | Warmth and a non-technical audience; the most distinct from any template | Scale lands less hard (the pull-back fixes most of it) |
 
 For family the picture book won. A person's story beats a diagram for a grandparent.
 
@@ -89,12 +89,12 @@ For family the picture book won. A person's story beats a diagram for a grandpar
 - **One idea per line.** Use plain words ("group", not "cohort") and define any term once.
 - **First person, with a warm sign-off.** "That's us" on the team tile; "Thanks for following along. <first names>" on the end card.
 - **Stack lines into a short paragraph** (the newest at full ink, earlier ones dimmed to about 60%) rather than swapping captions. Slow readers can catch up, and the paragraph reads as a page.
-- **An invented example person makes it concrete.** Label them as an example on screen ("Sam is an example. The 24 owners will be real."), use their name instead of pronouns, and give them a believable small business.
+- **An invented example person makes it concrete.** Label them as an example on screen ("Sam is an example. The 32 owners will be real."), use their name instead of pronouns, and give them a believable small business.
 - **Mark illustrative data as illustrative** ("Dots are illustrative, not real locations.").
-- **Never show an invented number that could read as a forecast.** A counter that ticks to 12 mid-video becomes a promise. Show a progress bar toward a stated goal instead, and reveal the number only at the goal beat.
-- **Check every number label against its scope.** "24 owners" on a "first round" window was wrong in two different cuts, because the first round had 12.
+- **Never show an invented number that could read as a forecast.** A counter that ticks to a number mid-video becomes a promise. Show a progress bar toward a stated goal instead, and reveal the number only at the goal beat.
+- **Check every number label against its scope.** "32 owners" on a "first round" window was wrong in two different cuts, because the first round had 16.
 - **No money for grants or fees,** and name a funder only where its publicity terms allow. An invented product price inside the example story ("$18 a month") is fine.
-- Keep phrases together with no-break spaces ("June 12", "$18 a month", "12 owners"), and use `text-wrap: balance`. Run an automated orphan check, not just a visual one.
+- Keep phrases together with no-break spaces ("April 23", "$18 a month", "16 owners"), and use `text-wrap: balance`. Run an automated orphan check, not just a visual one.
 
 ### Visual grammar
 
@@ -119,7 +119,7 @@ For family the picture book won. A person's story beats a diagram for a grandpar
 - **Text at least as large in absolute pixels as in 16:9** (body at 58 to 64 px, labels at 36 px or more). Reflow lines rather than shrink them.
 - **What changed in each direction:**
   - Diagram chains run top to bottom.
-  - The 12-week path becomes a switchback.
+  - The week-by-week path becomes a switchback.
   - Wide calendar ribbons become a roughly 3-month window that scrolls with the story.
   - Tile rows become 2x2 grids.
   - The end card can't hold the whole year, so it keeps the core diagram.
@@ -152,17 +152,19 @@ Each agent used roughly 250k to 600k tokens across its whole life. Three directi
 
 - `tools/pace.py`: checks a copy file against the read-aloud-twice and calm-stacking rules and prints the runtime each scene needs. Run it on the treatment before building, and after every copy change.
 - **Each explainer engine's `render.mjs`** also has:
-  - `pace`: exports the config's copy as pace.py JSON.
-  - `cues`: exports `cues.json` for `soundtrack.py`.
-  - `check`: catches one-word orphans, text outside the 9:16 safe zone and text overlaps on settled frames.
+  - `pace`: writes the config's copy as pace.py JSON (`pace.<name>.json`).
+  - `cues`: writes `cues.<name>.json` for `soundtrack.py`.
+  - `check`: catches one-word orphans, text outside the 9:16 safe zone and text overlaps on settled frames, and exits 1 when it finds any.
   - per-scene re-render, so one beat can be fixed without re-rendering the whole film.
 
-  Storybook and year-map can also time captions automatically from the pacing rule: set `timing: "auto"` (or leave out `at`).
+  All three share one CLI: `<name>:v` or `--v` for 9:16, `--wav <file>` to mux audio during `video`, and a non-zero exit when the config is missing or the page fails to boot.
+
+  All three can time captions automatically from the pacing rule: storybook and living-diagram with `timing: { mode: "auto" }` in the config, year-map by leaving `at` out of a beat.
 
 ## Engine-based workflow (the fast path)
 
 1. Pick the engine whose grammar fits. Copy it into a work folder and do the skill's Step 0 setup.
 2. Copy `config.example.js` to `config.<name>.js` and replace the content. Keep timing on `auto` until the copy settles.
-3. Run `node render.mjs pace <name>` piped to `tools/pace.py`, then `node render.mjs check <name>` and `check <name>:v`.
-4. Render style frames, then `video` for 16:9 and `:v`. Then run `cues` and `soundtrack.py`, and join the audio.
+3. Check pacing in two commands: `node render.mjs pace <name>` writes `pace.<name>.json`, then `python3 <skill>/tools/pace.py pace.<name>.json` checks it (`pace` prints the resolved path). Then run `node render.mjs check <name>` and `check <name>:v`.
+4. Render style frames and settle the copy. Then make the audio **before** the video, because `video` muxes it: `node render.mjs cues <name>`, then `soundtrack.py cues.<name>.json out/<name>.wav`, then `node render.mjs video <name> out/<name>.mp4 --wav out/<name>.wav` and the same with `<name>:v`.
 5. QA as above. Keep client configs out of the skill folder: store them with the project.

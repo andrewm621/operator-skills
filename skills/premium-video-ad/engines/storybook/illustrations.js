@@ -346,7 +346,7 @@
 
   I["calendar-wall"] = {
     w: 940, h: 840, cropV: 40,
-    defaults: { year: "2027", months: ["March", "April", "May", "June", "July", "August"], marked: [{ month: 2, label: "May 14", sub: "Showcase" }, { month: 5, label: "August 20", sub: "Showcase" }],
+    defaults: { year: "2029", months: ["January", "February", "March", "April", "May", "June"], marked: [{ month: 1, label: "Feb 26", sub: "Showcase" }, { month: 5, label: "June 11", sub: "Showcase" }],
       people: [{ skin: 1, hair: "brown", style: "short", shirt: "navy", glasses: true }, { skin: 2, style: "long", shirt: "terra" }], mug: "", mugColor: "teal", markLine: 1 },
     render: (p, k) => {
       const id = k.id, C = k.C, R = `url(#${id("rough")})`, ms = p.months.slice(0, 6), mk = (p.marked || []).slice(0, 3);

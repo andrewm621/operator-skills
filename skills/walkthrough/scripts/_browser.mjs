@@ -66,7 +66,7 @@ function agentBrowserDriver(session) {
       return out.data.result;
     },
     async screenshot(file) { await run(['screenshot', file]); },
-    async close() { try { await run(['close']); } catch { /* already gone */ } rmSync(cfgDir, { recursive: true, force: true }); },
+    async close() { try { await run(['close']); } catch { /* already gone */ } rmSync(cfgDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); },
   };
 }
 
@@ -148,7 +148,8 @@ async function chromeDriver() {
       try { cdp.ws.close(); } catch { /* gone */ }
       proc.kill();
       await new Promise((r) => { if (proc.exitCode !== null) return r(); proc.once('exit', r); setTimeout(r, 2000); });
-      rmSync(profile, { recursive: true, force: true });
+      // Chrome can still be writing into its profile as it exits (ENOTEMPTY in CI); retry, then give up quietly.
+      try { rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { /* temp dir; the OS reaps it */ }
     },
   };
 }

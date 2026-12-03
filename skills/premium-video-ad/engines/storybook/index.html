@@ -132,8 +132,9 @@ const V=qs.get("v")==="1";
 if(V) document.documentElement.classList.add("v");
 let resolveReady; window.ready=new Promise(r=>resolveReady=r);
 const sc=document.createElement("script"); sc.src="config."+CFG+".js";
-sc.onload=()=>boot().then(resolveReady);
-sc.onerror=()=>{ console.error("config."+CFG+".js not found"); resolveReady(false); };
+const fail=e=>{ console.error(e); window.bootError=String(e&&e.stack||e); resolveReady(false); };
+sc.onload=()=>{ try{ boot().then(ok=>resolveReady(ok!==false),fail); }catch(e){ fail(e); } };
+sc.onerror=()=>fail("config."+CFG+".js not found");
 document.head.appendChild(sc);
 
 /* ---------- helpers ---------- */
@@ -170,7 +171,7 @@ function hlTitle(txt,hl,id,bottom,height){
   return esc(t.slice(0,i))+span+esc(t.slice(i+h.length));
 }
 
-/* ---------- schedule: the pacing rule (port of tools/schedule.py), explicit times win ---------- */
+/* ---------- schedule: the pacing rule, explicit times win ---------- */
 function schedule(){
   const T=Object.assign({mode:"auto",snap:"bar",aloud:0.35,silent:0.3,minOn:2.0,minGap:1.5,lead:0.3,first:0.5,tail:0.2},S.timing||{});
   const BEAT=60/(S.bpm||120), BAR=4*BEAT;

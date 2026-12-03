@@ -7,18 +7,20 @@ The story: a hook, then one sentence types in huge type and its key words get ta
 ## Files
 - `config.example.js`: brand tokens, timing, every line of copy, the invented example site, tags and flight targets, event times. Copy it to `config.<name>.js` for a new skin.
 - `index.html`: the stage. Exposes `window.seek(t)`, `window.SCENES`, `window.TOTAL`, `window.CUES`, `window.ready`.
-- `render.mjs`: `frames <t...> [--out dir]`, `video [segNN ...] [--jobs 4]`, `join`, `cues`, `sheet`, all with `--c <name>`.
-- `soundtrack.py`: synthesized scratch track locked to `cues.json`, about -14 LUFS.
+- `render.mjs`: `cues`, `frames <t...> [--out dir]`, `video [segNN ...] [--jobs 4] [--wav file]`, `join`, `sheet`, all with `--c <name>[:v]`.
+- `soundtrack.py cues.<name>.json <name>.wav`: synthesized scratch track locked to the cues, about -14 LUFS.
 
 ## Setup and render
 ```
 npm i playwright-core @fontsource-variable/bricolage-grotesque @fontsource-variable/figtree
 python3 -m venv .venv && .venv/bin/pip install numpy scipy
-node render.mjs cues && .venv/bin/python soundtrack.py
+node render.mjs cues && .venv/bin/python soundtrack.py cues.example.json example.wav   # audio first: video muxes it
 node render.mjs video --jobs 4          # 16:9, about 20 s on a recent Mac
 node render.mjs video --c example:v --jobs 4   # 9:16 relayout, same WAV
 node render.mjs sheet                   # contact sheet from the finished MP4
 ```
+Outputs are named per config: `cues.<name>.json`, `<name>.wav`, `segments-<name>[-v]/` and `<name>-sentence-to-site[-v].mp4`. `join` concatenates only segments 0 to n-1 of that config, so a second config or a shorter cut never picks up old clips. A missing config or a boot error stops the render with a non-zero exit instead of hanging. Set `CHROME`, `FFMPEG` and `FFPROBE` on machines with other paths.
+
 Fonts are Bricolage Grotesque and Figtree from npm; edit the two `@font-face` lines for another brand.
 
 ## How it works

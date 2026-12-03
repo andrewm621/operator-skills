@@ -206,7 +206,10 @@ const RAW=qs.get("c")||"example", V=RAW.endsWith(":v"); if(V) document.documentE
 const SW=V?860:1160, SH=V?900:780, SX=V?80:250, SY=V?420:150;
 const s=document.createElement("script"); s.src="config."+RAW.replace(/:v$/,"")+".js";
 let resolveReady; window.ready=new Promise(r=>resolveReady=r);
-s.onload=()=>boot().then(resolveReady); document.head.appendChild(s);
+const fail=e=>{ console.error(e); window.bootError=String(e&&e.stack||e); resolveReady(false); };
+s.onload=()=>{ try{ boot().then(()=>resolveReady(true),fail); }catch(e){ fail(e); } };
+s.onerror=()=>fail(s.getAttribute("src")+" not found");
+document.head.appendChild(s);
 
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const lerp=(a,b,t)=>a+(b-a)*t;

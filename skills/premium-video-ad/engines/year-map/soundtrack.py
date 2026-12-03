@@ -1,6 +1,6 @@
 """Year-map soundtrack: calm, warm explainer bed at 120 BPM, locked to the page's own cues.
 
-Usage:  .venv/bin/python soundtrack.py cues-<config>.json out/<name>.wav [--transpose N]
+Usage:  .venv/bin/python soundtrack.py cues.<config>.json out/<name>.wav [--transpose N]
 Reads the cues file written by `node render.mjs cues <config>` (total, bpm, beats, texture sections, cue list) and writes
 a stereo 48 kHz WAV calibrated to about -14 LUFS integrated. Original synthesized music: felt keys, soft pad, gentle
 bass, brushes in a half-time feel, marimba ticks for dots and months, chimes for checkpoints. No risers, drops or stingers.

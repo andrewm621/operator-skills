@@ -8,16 +8,18 @@ The story: a hook, a glass prompt types the brief and folds into an architect's 
 - `config.example.js`: brand tokens, timing, copy, annotations, file list, title block states, the invented example site.
 - `index.html`: the stage. Exposes `window.seek(t)`, `window.SCENES`, `window.TOTAL`, `window.CUES`, `window.ready`.
 - `render.mjs`: `frames`, `video`, `join`, `cues`, `sheet`, all with `--c <name>`.
-- `soundtrack.py`: synthesized scratch track with extra voices for pencil scratches, the scan and the stamp.
+- `soundtrack.py cues.<name>.json <name>.wav`: synthesized scratch track with extra voices for pencil scratches, the scan and the stamp.
 
 ## Setup and render
 Same as the sentence-to-site engine:
 ```
+Outputs are named per config: `cues.<name>.json`, `<name>.wav`, `segments-<name>[-v]/` and `<name>-blueprint[-v].mp4`. `join` concatenates only segments 0 to n-1 of that config, so a second config or a shorter cut never picks up old clips. A missing config or a boot error stops the render with a non-zero exit instead of hanging. Set `CHROME`, `FFMPEG` and `FFPROBE` on machines with other paths.
+
 npm i playwright-core @fontsource-variable/bricolage-grotesque @fontsource-variable/figtree
 python3 -m venv .venv && .venv/bin/pip install numpy scipy
-node render.mjs cues && .venv/bin/python soundtrack.py
+node render.mjs cues && .venv/bin/python soundtrack.py cues.example.json example.wav   # audio first: video muxes it
 node render.mjs video --jobs 4
-node render.mjs video --c example:v --jobs 4
+node render.mjs video --c example:v --jobs 4   # 9:16 relayout, same WAV
 ```
 
 ## How the plan matches the build

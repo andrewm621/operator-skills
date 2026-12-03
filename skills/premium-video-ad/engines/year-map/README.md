@@ -12,7 +12,7 @@ No app UI, no cursors and no flying chips. The only big camera move is the dive.
 |---|---|
 | `canvas.html` | The page. Loads `config.<name>.js` from `?c=<name>`, and `?v=1` switches to the 1080x1920 layout. It exposes a pure `window.seek(t)`, plus `window.SCENES`, `window.TOTAL`, `window.CUES`, `window.TIMING`, `window.PACE`, `window.check()` and `window.ready` |
 | `render.mjs` | Frames, video (per-scene parts, concat, optional WAV mux), cues, pace, check and QA |
-| `soundtrack.py` | Calm 120 BPM bed locked to `cues-<name>.json`, calibrated to -14 LUFS |
+| `soundtrack.py` | Calm 120 BPM bed locked to `cues.<name>.json`, calibrated to -14 LUFS |
 | `config.example.js` | Invented example: Northwind Foundation's rural fiber rollout across Oregon |
 | `outlines/us-oregon.json` | A simplified public-geography outline (lon/lat), with coast indices and label points. Add other regions in the same shape |
 
@@ -22,11 +22,12 @@ This assumes the skill's Step 0 setup (`npm i playwright-core @fontsource-variab
 
 ```bash
 node render.mjs scenes example                       # scene ids and times (auto timing shows here)
-node render.mjs pace example && python3 ../../tools/pace.py pace-example.json   # must exit 0
+node render.mjs pace example                        # -> pace.example.json
+python3 <skill>/tools/pace.py pace.example.json    # must exit 0 (render.mjs prints the resolved path)
 node render.mjs check example && node render.mjs check example --v              # orphans, 9:16 safe zone, copy lint
 node render.mjs frames example frames 4 30 52 80 97  # style frames (add --v for 9:16)
-node render.mjs cues example cues-example.json
-.venv/bin/python soundtrack.py cues-example.json out/example.wav
+node render.mjs cues example                        # -> cues.example.json; audio before video, which muxes it
+.venv/bin/python soundtrack.py cues.example.json out/example.wav
 node render.mjs video example out/example.mp4 --wav out/example.wav --jobs 3
 node render.mjs video example out/example-9x16.mp4 --v --wav out/example.wav
 node render.mjs video example out/example.mp4 survey build --wav out/example.wav   # re-render two scenes, re-concat
@@ -51,14 +52,14 @@ Everything content-specific lives in the config. Dates are `"YYYY-MM-DD"` (or `"
 | `header` | `{title, sub, beat?}`. It appears at the second caption beat unless `beat` names one. `sub` is hidden in 9:16 |
 | `region` | See below |
 | `footnote` | For example, "Dots are illustrative, not real locations." |
-| `calendar` | `{start: "2027-01", end: "2027-10", endFlag?: "Year ends Oct 31", endTag?: "Oct 31, 2027"}`. Months run inclusive |
+| `calendar` | `{start: "2028-06", end: "2029-03", endFlag?: "Program ends Mar 31", endTag?: "Mar 31, 2029"}`. Months run inclusive |
 | `groups[]` | `{id, kind: "test"\|"cohort", label, count, start, end, weeks: 12, marker: {label, date}, doneShare: 0.6, sessions: true, stagger?}`. `start` and `end` bound the ribbon pill. The marker is the graduation date (diamond plus ring). Week N of a group = `marker.date - (weeks - N) * 7 days`. Test groups are gold dots with no checkpoints |
 | `checkpoints[]` | `{label, sub, week, state: "grow"\|"done"\|"ring"}`, shared by every cohort and drawn as the example's trail. `done` turns dots teal, but only for the `doneShare` of each cohort; the rest stop before it. `ring` is the graduation ring at the marker. A missing `week` is spaced evenly |
 | `example` | `{group, name, sub, note: "An example ...", at: [lon, lat]}`. The dive picks the group's dot nearest `at` |
 | `dive` | `{origin: {label, sub}, zoom: 3.4, zoomLead: -0.2, trail?: [[x,y],...], tagAt?: [x,y]}`. The trail defaults to a rising line from (970, 690) to (1710, 300) |
 | `team` | `{count: 7, at: [lon, lat]}` for the "team folds into one" why-now visual |
 | `legend` | `{kicker, rows: [{title, sub, symbol, mini?}], dock?: [x, y], at?: [offsets], kickerAt?}`. Symbols: `hatch region ring dot gold teal square`. After the beat, the legend docks as a small boxed legend wherever there is least land (under the map when it fits), unless `dock` is given |
-| `stats` | `count: {label, sub: ["in Phase 1", "in 2027"]}`. The sub switches when the second cohort blooms. `goal: {label, goal, max, tick, value, plus, title, after, titleV}`. Until the beat with `goal: true`, it shows **a bar only, with no interim numbers** |
+| `stats` | `count: {label, sub: ["in Phase 1", "in all"]}`. The sub switches when the second cohort blooms. `goal: {label, goal, max, tick, value, plus, title, after, titleV}`. Until the beat with `goal: true`, it shows **a bar only, with no interim numbers** |
 | `lane` | Label for the all-year lane, for example "Help line, all year" |
 | `playhead?` | Explicit keys `[[t, date\|pos], ...]`. Without them, keys come from the beats (below) and the dive |
 | `playheadTags?` | `[{t, pos, tag}]`, for example a "Week of Jan 11" label while the playhead rests there |
@@ -88,7 +89,7 @@ Everything content-specific lives in the config. Dates are `"YYYY-MM-DD"` (or `"
 
 Flags on any caption beat:
 - `ribbon: true`: the ribbon draws (otherwise it draws at the first beat with a playhead or bloom).
-- `playhead: "2027-03-01" | "end" | {to, glide: 1.2, delay, walk: true, tag}`.
+- `playhead: "2028-08-07" | "end" | {to, glide: 1.2, delay, walk: true, tag}`.
 - `bloom: groupId` and `bloomDelay`.
 - `team: "gather" | "fold" | "hold"`.
 - `sessions: true`: weekly dots, and the markers pulse.

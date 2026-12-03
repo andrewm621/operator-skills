@@ -173,8 +173,9 @@ const V = Q.has("v") || Q.get("f") === "v";
 let resolveReady; window.ready = new Promise(r => resolveReady = r);
 const s = document.createElement("script");
 s.src = "config." + (Q.get("c") || "example") + ".js";
-s.onload = () => boot().catch(e => { console.error(e); document.title = "ERROR " + e.message; });
-s.onerror = () => console.error("config not found: " + s.src);
+const fail = e => { console.error(e); window.bootError = String(e && e.stack || e); document.title = "ERROR " + (e && e.message || e); resolveReady(false); };
+s.onload = () => { try { boot().catch(fail); } catch (e) { fail(e); } };
+s.onerror = () => fail("config not found: " + s.src);
 document.head.appendChild(s);
 
 /* ================= helpers ================= */

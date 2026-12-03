@@ -1,7 +1,8 @@
-"""Synthesized scratch soundtrack for the "Sentence to site" walkthrough, locked to cues.json.
+"""Synthesized scratch soundtrack for the "Sentence to site" walkthrough, locked to cues.<name>.json.
 
-Usage:  .venv/bin/python soundtrack.py [--transpose N] [--voice keys|pluck]
-Reads cues.json (written by `node render.mjs cues`), writes walkthrough.wav at about -14 LUFS.
+Usage:  .venv/bin/python soundtrack.py cues.<name>.json <name>.wav [--transpose N] [--voice keys|pluck]
+Reads the cues written by `node render.mjs cues --c <name>` and writes the WAV at about -14 LUFS.
+Defaults (no paths): cues.example.json -> example.wav beside this file. Set FFMPEG if ffmpeg is not on PATH.
 120 BPM, one beat = 0.5 s. Original synthesized music; swap for a licensed 120 BPM track if wanted.
 """
 import json, os, re, subprocess, sys
@@ -15,9 +16,12 @@ args = sys.argv[1:]
 TRANSPOSE = int(args[args.index("--transpose") + 1]) if "--transpose" in args else 0
 VOICE = args[args.index("--voice") + 1] if "--voice" in args else "pluck"   # bright, technical brand
 TARGET_LUFS = -14.0
-FFMPEG = "/opt/homebrew/bin/ffmpeg"
+FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 
-data = json.load(open(os.path.join(HERE, "cues.json")))
+paths = [a for i, a in enumerate(args) if not a.startswith("--") and not (i > 0 and args[i - 1] in ("--transpose", "--voice"))]
+CUES = paths[0] if paths else os.path.join(HERE, "cues.example.json")
+OUT = paths[1] if len(paths) > 1 else os.path.join(HERE, "example.wav")
+data = json.load(open(CUES))
 TOTAL = float(data["total"])
 TM = data["timing"]  # hook, describe, build, edit, publish, payoff, end, total
 BEAT = 60.0 / data["bpm"]
@@ -195,13 +199,14 @@ def lufs(path):
     r = subprocess.run([FFMPEG, "-hide_banner", "-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True)
     return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)[-1])
 
-out = os.path.join(HERE, "walkthrough.wav")
+out = OUT
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 g = 0.5
 for _ in range(5):
     write(mix * g, out); L = lufs(out)
     if abs(L - TARGET_LUFS) < 0.3: break
     g *= 10 ** ((TARGET_LUFS - L) / 20)
-print(f"integrated loudness: {L:.1f} LUFS (gain {g:.3f})")
+print(f"{out}: integrated loudness {L:.1f} LUFS (gain {g:.3f})")
 
 sr, y = wavfile.read(out); y = y.astype(float) / 32767
 def rms(a, b):

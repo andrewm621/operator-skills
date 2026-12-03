@@ -1,9 +1,9 @@
 // Year-map engine renderer. One config per film: config.<name>.js. Add --v for the 1080x1920 layout.
 //   node render.mjs frames <config> <out-dir> t1 t2 ... [--v]           JPEG stills at those seconds
-//   node render.mjs video  <config> <out.mp4> [sceneId ...] [--v] [--wav track.wav] [--jobs 3]
+//   node render.mjs video  <config> <out.mp4> [sceneId ...] [--v] [--wav track.wav] [--jobs 3]   (run cues + soundtrack.py first)
 //                                                                         per-scene MP4s, then concat (+ mux the WAV)
-//   node render.mjs cues   <config> [cues.json]                          timing + sound cues for soundtrack.py
-//   node render.mjs pace   <config> [copy.json]                          copy as JSON for ../../tools/pace.py
+//   node render.mjs cues   <config> [cues.json]                          timing + sound cues for soundtrack.py (default cues.<config>.json)
+//   node render.mjs pace   <config> [copy.json]                          copy as JSON for <skill>/tools/pace.py
 //   node render.mjs check  <config> [--v]                                orphans, 9:16 safe zone, copy lint (exit 1 on issues)
 //   node render.mjs scenes <config>                                       list scene ids and times
 //   node render.mjs qa     <config> <final.mp4> <out-dir> [--v]           16-frame contact sheet + settled frame per scene, from the MP4
@@ -19,6 +19,18 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const FPS = 30;
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const FFMPEG = process.env.FFMPEG || "ffmpeg";
+const READY_MS = +(process.env.READY_TIMEOUT_MS || 30000);
+// window.ready resolves true, or false with window.bootError set; a hang (missing font, stuck boot) times out.
+async function waitReady(page, cfgName) {
+  const r = await page.evaluate(ms => Promise.race([
+    Promise.resolve(window.ready).then(ok => ({ ok, err: window.bootError })),
+    new Promise(res => setTimeout(() => res({ timeout: true }), ms)),
+  ]), READY_MS);
+  if (r.timeout) throw new Error(`config.${cfgName}.js: page not ready after ${READY_MS / 1000}s (set READY_TIMEOUT_MS to wait longer)`);
+  if (!r.ok || r.err) throw new Error(`config.${cfgName}.js failed to boot: ${r.err || "config missing"}`);
+}
+// pace.py lives in the skill's tools/ folder; after Step 0 copies an engine elsewhere, point PACE_PY at it.
+const PACE_PY = process.env.PACE_PY || (fs.existsSync(path.join(DIR, "../../tools/pace.py")) ? path.resolve(DIR, "../../tools/pace.py") : "<skill>/tools/pace.py");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".css": "text/css", ".svg": "image/svg+xml" };
 
 const argv = process.argv.slice(2);
@@ -47,7 +59,7 @@ async function openPage() {
   page.on("pageerror", e => console.error("pageerror:", e.message));
   page.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) console.error("console:", m.text()); });
   await page.goto(`http://127.0.0.1:${srv.address().port}/canvas.html?c=${cfg}${VERT ? "&v=1" : ""}`);
-  await page.evaluate(() => window.ready);
+  await waitReady(page, cfg);
   return page;
 }
 const shot = async (page, t) => { await page.evaluate(t => window.seek(t), t); return page.screenshot({ type: "jpeg", quality: 93 }); };
@@ -89,15 +101,15 @@ try {
   } else if (mode === "cues") {
     const page = await openPage();
     const data = await page.evaluate(() => Object.assign({}, window.TIMING, { cues: window.CUES }));
-    const out = rest[0] || path.join(DIR, `cues-${cfg}.json`);
+    const out = rest[0] || path.join(DIR, `cues.${cfg}.json`);
     fs.writeFileSync(out, JSON.stringify(data, null, 1));
     console.log(`cues -> ${out}: ${data.cues.length} cues, ${data.total}s`);
   } else if (mode === "pace") {
     const page = await openPage();
     const data = await page.evaluate(() => window.PACE);
-    const out = rest[0] || path.join(DIR, `pace-${cfg}.json`);
+    const out = rest[0] || path.join(DIR, `pace.${cfg}.json`);
     fs.writeFileSync(out, JSON.stringify(data, null, 1));
-    console.log("pace copy ->", out, "\nrun: python3 ../../tools/pace.py", path.relative(process.cwd(), out));
+    console.log(`pace copy -> ${out}. Check with: python3 ${PACE_PY} ${out}`);
   } else if (mode === "check") {
     const page = await openPage();
     const issues = await page.evaluate(() => window.check());
@@ -144,4 +156,5 @@ try {
   } else {
     console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter(l => l.startsWith("//")).join("\n"));
   }
-} finally { if (browser) await browser.close(); if (srv) srv.close(); }
+} catch (e) { console.error("error:", e.message); process.exitCode = 1; }
+finally { if (browser) await browser.close(); if (srv) srv.close(); }

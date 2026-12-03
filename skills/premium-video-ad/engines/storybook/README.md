@@ -4,7 +4,7 @@ A 60 to 100 s picture-book explainer, rendered from one config file: chapter pag
 
 It is the "picture book" grammar from `references/explainer-playbook.md`. Read that first: pacing, copy rules and QA come from there. Use this engine when the audience needs to understand something (a program, a year, who does what), not when you are selling.
 
-`config.example.js` is an invented story (Sam, a neighborhood baker, through a 10-week small-business program run by made-up orgs). It exists to show the engine reused with different people, goods, labels and timing.
+`config.example.js` is an invented story (Sam, a neighborhood baker, through an 8-week small-business program run by made-up orgs). It exists to show the engine reused with different people, goods, labels and timing.
 
 ## Files
 
@@ -21,7 +21,8 @@ It is the "picture book" grammar from `references/explainer-playbook.md`. Read t
 After the skill's Step 0 (copy this folder, `npm i playwright-core @fontsource-variable/fraunces @fontsource-variable/inter`, a venv with numpy and scipy):
 
 ```bash
-node render.mjs pace example && python3 <skill>/tools/pace.py pace.example.json   # read-aloud-twice check
+node render.mjs pace example                        # -> pace.example.json
+python3 <skill>/tools/pace.py pace.example.json    # read-aloud-twice check
 node render.mjs check example                       # orphans, safe zone, text vs art, pacing; both layouts
 node render.mjs frames example frames 12 30.5 60    # PNG stills
 node render.mjs settled example settled             # one settled PNG per page (judge copy here, not on landing frames)
@@ -29,7 +30,7 @@ node render.mjs cues example                        # -> cues.example.json
 .venv/bin/python soundtrack.py cues.example.json out/example.wav
 node render.mjs video example out/example-16x9.mp4 --wav out/example.wav
 node render.mjs video example:v out/example-9x16.mp4 --wav out/example.wav      # 9:16, same WAV
-node render.mjs video example out/example-16x9.mp4 w5 --wav out/example.wav     # re-render one page, re-join
+node render.mjs video example out/example-16x9.mp4 w4 --wav out/example.wav     # re-render one page, re-join
 node render.mjs sheet out/example-16x9.mp4 contact.jpg 16                       # 16-frame contact sheet
 ffmpeg -i out/example-16x9.mp4 -af ebur128 -f null -                            # confirm about -14 LUFS on the MP4
 ```
@@ -59,7 +60,7 @@ window.STORY = {
 
 ### Timing
 
-- `mode: "auto"` (default): any line without an explicit `at` is scheduled by the pacing rule from `tools/schedule.py` in the source build. The first line lands 0.5 s into the page. Each next line waits `max(1.5 s, 0.3 s × words of the previous line)` and snaps down to the beat. A page with no `seconds` lasts until every line has been on screen for `max(2 s, 0.7 s × words)` (read aloud twice at 170 wpm), plus 0.2 s before the turn. The length is never shorter than `tools/pace.py` would ask for, so an auto config always passes it.
+- `mode: "auto"` (default): any line without an explicit `at` is scheduled by the pacing rule (the `schedule` block in `index.html`). The first line lands 0.5 s into the page. Each next line waits `max(1.5 s, 0.3 s × words of the previous line)` and snaps down to the beat. A page with no `seconds` lasts until every line has been on screen for `max(2 s, 0.7 s × words)` (read aloud twice at 170 wpm), plus 0.2 s before the turn. The length is never shorter than `tools/pace.py` would ask for, so an auto config always passes it.
 - `snap`: `"bar"` (default; every page turn lands on a bar downbeat), `"half"`, `"beat"` or `"none"`. The last page only snaps to the beat.
 - Tunables: `aloud` 0.35, `silent` 0.3, `minOn` 2, `minGap` 1.5, `lead` 0.3, `first` 0.5, `tail` 0.2.
 - Explicit timing: give a page `seconds`, and a line `{ text, at }` where `at` is seconds from the page start. Mix freely; explicit values win. `check` lists any line that fails read-aloud-twice.
@@ -139,7 +140,7 @@ People are specs: `{ skin: 1|2|3, hair: "dark"|"brown"|"blond"|"grey", style: "b
 | `night-laptop` | The hero by lamplight with a laptop showing a product page, a night window and a tally card. | `person`, `goods`, `label` ("Customer chats"), `tallyLine` (1), `buttonLine` (0) | Tally appears on `tallyLine`, buy button lights after `buttonLine` |
 | `market-stall-phone` | The hero, surprised, at a market stall with crates and an awning; the phone buzzes and an order bubble pops. | `person`, `goods`, `sign` ("Saturday pickup"), `order: { title, line1, line2 }` ("New order", "1 weekly box", "Pickup on Saturday"), `awning` (two colours), `apron` ("terra"), `buzzLine` (0) | Phone shakes on `buzzLine` (two buzzes), bubble and chime at + 0.7 s |
 | `demo-stage` | The hero presenting on a stage with curtains, bunting, an easel with the product and an audience. | `person`, `goods`, `apron` ("terra"), `curtain` ("terra"), `audience` (6, 1 to 8) | none (slow push only) |
-| `calendar-wall` | A six-month wall calendar with ticked weeks, ringed dates and sticky notes; two people and a labelled mug. | `year` ("2027"), `months` (6, March to August), `marked` ([{ month, label, sub, row }], May 14 and August 20 "Showcase"), `people` (2), `mug` (label text, about 10 characters), `mugColor`, `markLine` (1) | Weeks fill in, then rings, notes and chimes on `markLine` |
+| `calendar-wall` | A six-month wall calendar with ticked weeks, ringed dates and sticky notes; two people and a labelled mug. | `year` ("2029"), `months` (6, January to June), `marked` ([{ month, label, sub, row }], Feb 26 and June 11 "Showcase"), `people` (2), `mug` (label text, about 10 characters), `mugColor`, `markLine` (1) | Weeks fill in, then rings, notes and chimes on `markLine` |
 
 **Who tiles (380x330)**
 

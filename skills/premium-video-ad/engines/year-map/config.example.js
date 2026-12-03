@@ -16,7 +16,7 @@ window.AD = {
     display: "Fraunces", body: "Inter",
   },
 
-  header: { title: "Fiber for small towns", sub: "Oregon, January to October 2027" },
+  header: { title: "Fiber for small towns", sub: "Oregon, June 2028 to March 2029" },
 
   region: {
     src: "outlines/us-oregon.json",          // lon/lat outline + coast indices + label and water points
@@ -24,22 +24,22 @@ window.AD = {
     graticule: 1,
   },
   footnote: "Dots are illustrative, not real locations.",
-  calendar: { start: "2027-01", end: "2027-10", endFlag: "Year ends Oct 31" },
+  calendar: { start: "2028-06", end: "2029-03", endFlag: "Program ends Mar 31" },
 
   // Dot groups, in bloom order. kind "test" = gold dots with no checkpoints.
   groups: [
-    { id: "test", kind: "test", label: "Test sites", count: 4, start: "2027-01-11", end: "2027-03-01" },
-    { id: "p1", label: "Phase 1, 20 towns", count: 20, start: "2027-03-01", end: "2027-06-01", weeks: 12, marker: { label: "Switch-on day", date: "2027-05-20" }, doneShare: 0.8, sessions: true },
-    { id: "p2", label: "Phase 2, 30 towns", count: 30, start: "2027-06-01", end: "2027-09-01", weeks: 12, marker: { label: "Switch-on day", date: "2027-08-26" }, doneShare: 0.8, sessions: true },
+    { id: "test", kind: "test", label: "Pilot sites", count: 6, start: "2028-06-12", end: "2028-07-31" },
+    { id: "p1", label: "Phase 1, 15 towns", count: 15, start: "2028-08-07", end: "2028-10-16", weeks: 10, marker: { label: "Switch-on day", date: "2028-10-12" }, doneShare: 0.8, sessions: true },
+    { id: "p2", label: "Phase 2, 40 towns", count: 40, start: "2028-11-06", end: "2029-01-29", weeks: 10, marker: { label: "Switch-on day", date: "2029-01-25" }, doneShare: 0.8, sessions: true },
   ],
 
   // Every town in a phase passes these, timed by the playhead. state: grow (default), done (dot turns teal), ring (graduation ring).
   checkpoints: [
     { label: "Survey", sub: "Week 2", week: 2 },
-    { label: "Permits", sub: "Week 4", week: 4 },
-    { label: "Fiber laid", sub: "In the ground", week: 7 },
-    { label: "First home online", sub: "A family connects", week: 10, state: "done" },
-    { label: "Switch-on day", sub: "Week 12, May 20", week: 12, state: "ring" },
+    { label: "Permits", sub: "Week 3", week: 3 },
+    { label: "Fiber laid", sub: "In the ground", week: 6 },
+    { label: "First home online", sub: "A family connects", week: 8, state: "done" },
+    { label: "Switch-on day", sub: "Week 10, Oct 12", week: 10, state: "ring" },
   ],
   example: { group: "p1", name: "Larkspur Flats", sub: "About 1,200 people", note: "An example town", at: [-122.9, 44.3] },
   dive: { origin: { label: "Kickoff", sub: "Week 1" }, zoom: 3.2 },
@@ -54,37 +54,37 @@ window.AD = {
   },
 
   stats: {
-    count: { label: "Towns", sub: ["in Phase 1", "in 2027"] },
+    count: { label: "Towns", sub: ["in Phase 1", "in all"] },
     // no interim numbers: a bar toward the goal until the goal beat, then the number
-    goal: { label: "Towns with<br>homes online", goal: 40, max: 50, tick: "Goal: 40 or more", value: "40", plus: "+", title: "The goal:", after: "towns<br>with homes online", titleV: "The goal" },
+    goal: { label: "Towns with<br>homes online", goal: 44, max: 55, tick: "Goal: 44 or more", value: "44", plus: "+", title: "The goal:", after: "towns<br>with homes online", titleV: "The goal" },
   },
-  lane: "Help line, all year",
+  lane: "Help line, every week",
 
   // One beat per caption. Omit `at` for automatic timing by the read-aloud-twice rule.
   beats: [
     { id: "intro", type: "intro", seconds: 2 },
-    { id: "hello", kicker: "This year", line: "Fast internet for 50 small Oregon towns." },
+    { id: "hello", kicker: "This year", line: "Fast internet for 55 small Oregon towns." },
     { id: "why1", kicker: "Why now", line: "Fiber once took big crews and years.", team: "gather" },
     { id: "why2", kicker: "Why now", line: "Now one small crew takes weeks.", team: "fold" },
     { id: "who", type: "legend" },
-    { id: "test", kicker: "January 2027", line: "It starts with four test sites.", ribbon: true, playhead: { to: "2027-01-11", tag: "Week of Jan 11" }, bloom: "test", bloomDelay: 0.5 },
-    { id: "phase1", kicker: "March 2027", line: "In March, 20 towns start, one dot each.", playhead: { to: "2027-03-01", glide: 1.5 }, bloom: "p1", bloomDelay: 1.2 },
-    { id: "meet", type: "dive", kicker: "One town, 12 weeks", line: "Meet Larkspur Flats, an example town." },
+    { id: "test", kicker: "June 2028", line: "It starts with six pilot sites.", ribbon: true, playhead: { to: "2028-06-12", tag: "Week of Jun 12" }, bloom: "test", bloomDelay: 0.5 },
+    { id: "phase1", kicker: "August 2028", line: "In August, 15 towns start, one dot each.", playhead: { to: "2028-08-07", glide: 1.5 }, bloom: "p1", bloomDelay: 1.2 },
+    { id: "meet", type: "dive", kicker: "One town, 10 weeks", line: "Meet Larkspur Flats, an example town." },
     { id: "survey", type: "step", reach: 1, kicker: "Week 2", line: "First, a survey of every street." },
     { id: "build", type: "step", reach: 2, kicker: "Next", line: "Then permits, then fiber in the ground." },
     { id: "online", type: "step", reach: 1, kicker: "The milestone", line: "Then the first home goes online." },
-    { id: "switch", type: "step", reach: 1, zoomOut: true, kicker: "May 20, 2027", line: "In May, Phase 1 towns switch on." },
-    { id: "phase2", kicker: "June 2027", line: "In June, Phase 2 adds 30 towns.", playhead: { to: "2027-06-01", glide: 1.5 }, bloom: "p2" },
-    { id: "summer", kicker: "Built to last", line: "Each co-op owns its network for good.", playhead: { to: "2027-08-26", walk: true } },
-    { id: "ouryear", kicker: "Our year", line: "Weekly site visits and a help line all year.", sessions: true, lane: true },
-    { id: "yearend", kicker: "October 2027", line: "50 towns by the end of October.", playhead: { to: "end", glide: 2.5 }, flag: true },
-    { id: "goal", kicker: "The goal", line: "40 or more towns with homes online.", goal: true },
+    { id: "switch", type: "step", reach: 1, zoomOut: true, kicker: "October 12, 2028", line: "In October, Phase 1 towns switch on." },
+    { id: "phase2", kicker: "November 2028", line: "In November, Phase 2 adds 40 towns.", playhead: { to: "2028-11-06", glide: 1.5 }, bloom: "p2" },
+    { id: "summer", kicker: "Built to last", line: "Each co-op owns its network for good.", playhead: { to: "2029-01-25", walk: true } },
+    { id: "ouryear", kicker: "Our year", line: "Weekly site visits and a help line throughout.", sessions: true, lane: true },
+    { id: "yearend", kicker: "March 2029", line: "55 towns by the end of March.", playhead: { to: "end", glide: 2.5 }, flag: true },
+    { id: "goal", kicker: "The goal", line: "44 or more towns with homes online.", goal: true },
     { id: "end", type: "end" },
   ],
 
   end: {
     title: "Fiber for small towns",
-    sub: "January to October 2027, across Oregon",
+    sub: "June 2028 to March 2029, across Oregon",
     sign: "Thanks for following along.",
   },
 

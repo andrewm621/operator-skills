@@ -1,11 +1,11 @@
 // Storybook engine renderer.
 //   node render.mjs frames  <config>[:v] <out-dir> t1 t2 ...       -> PNG stills at those seconds
 //   node render.mjs settled <config>[:v] <out-dir>                  -> one PNG per page, text settled (page end - 0.6 s)
-//   node render.mjs video   <config>[:v] <out.mp4> [pageId ...] [--wav track.wav]
+//   node render.mjs video   <config>[:v] <out.mp4> [pageId ...] [--wav track.wav]   (run cues + soundtrack.py first)
 //                                                                    -> one MP4 per page in segments-<config>[-v]/, then concat
 //                                                                       (all pages if no ids; listed ids are re-rendered and re-joined)
 //   node render.mjs cues    <config> [cues.json]                    -> cues for soundtrack.py (default cues.<config>.json)
-//   node render.mjs pace    <config> [pace.json]                    -> copy + page lengths for ../../tools/pace.py (default pace.<config>.json)
+//   node render.mjs pace    <config> [pace.json]                    -> copy + page lengths for <skill>/tools/pace.py (default pace.<config>.json)
 //   node render.mjs check   <config>[:v]                            -> orphans, safe zone, text-vs-art, pacing (both layouts if no :v/:h)
 //   node render.mjs sheet   <in.mp4> <out.jpg> [n=16]               -> contact sheet of n in-between frames from an MP4
 // Append :v to the config name (or pass --v) for the 1080x1920 layout. Serves this folder over local HTTP.
@@ -20,6 +20,19 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const FFMPEG = process.env.FFMPEG || "ffmpeg", FFPROBE = process.env.FFPROBE || "ffprobe";
 const FPS = 30, PAR = 4;
+const READY_MS = +(process.env.READY_TIMEOUT_MS || 30000);
+// window.ready resolves true, or false with window.bootError set; a hang (missing font, stuck boot) times out.
+async function waitReady(page, cfgName) {
+  const r = await page.evaluate(ms => Promise.race([
+    Promise.resolve(window.ready).then(ok => ({ ok, err: window.bootError })),
+    new Promise(res => setTimeout(() => res({ timeout: true }), ms)),
+  ]), READY_MS);
+  if (r.timeout) throw new Error(`config.${cfgName}.js: page not ready after ${READY_MS / 1000}s (set READY_TIMEOUT_MS to wait longer)`);
+  if (!r.ok || r.err) throw new Error(`config.${cfgName}.js failed to boot: ${r.err || "config missing"}`);
+}
+// pace.py lives in the skill's tools/ folder; after Step 0 copies an engine elsewhere, point PACE_PY at it.
+const PACE_PY = process.env.PACE_PY || (fs.existsSync(path.join(DIR, "../../tools/pace.py")) ? path.resolve(DIR, "../../tools/pace.py") : "<skill>/tools/pace.py");
+
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png" };
 
 const argv = process.argv.slice(2);
@@ -60,8 +73,7 @@ async function openPage(vert = V) {
   page.on("pageerror", e => console.error("pageerror:", e.message));
   page.on("response", r => { if (r.status() >= 400 && !r.url().endsWith("favicon.ico")) console.error("http", r.status(), r.url()); });
   await page.goto(`http://127.0.0.1:${srv.address().port}/index.html?c=${encodeURIComponent(cfg)}${vert ? "&v=1" : ""}`);
-  const ok = await page.evaluate(() => window.ready);
-  if (!ok) throw new Error(`config.${cfg}.js did not load`);
+  await waitReady(page, cfg);
   return page;
 }
 async function renderSeg(page, sc, segdir) {
@@ -157,7 +169,7 @@ try {
     } else if (mode === "pace") {
       const data = await page.evaluate(() => window.PACE);
       const out = rest[0] || path.join(DIR, `pace.${cfg}.json`);
-      fs.writeFileSync(out, JSON.stringify(data, null, 1)); console.log("wrote", out);
+      fs.writeFileSync(out, JSON.stringify(data, null, 1)); console.log(`wrote ${out}. Check with: python3 ${PACE_PY} ${out}`);
     } else if (mode === "frames" || mode === "settled") {
       const outDir = path.resolve(rest[0] || "frames"); fs.mkdirSync(outDir, { recursive: true });
       let jobs;
@@ -167,5 +179,6 @@ try {
     } else { console.log("unknown mode", mode); code = 1; }
     await page.close();
   }
-} finally { await browser.close(); srv.close(); }
+} catch (e) { console.error("error:", e.message); code = 1; }
+finally { await browser.close(); srv.close(); }
 process.exit(code);
