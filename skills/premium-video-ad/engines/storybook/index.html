@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storybook explainer</title>
+<!-- Storybook engine: a picture-book explainer rendered from config.<name>.js (?c=<name>, ?v=1 for 9:16).
+     Pure window.seek(t); window.SCENES, window.TOTAL, window.CUES, window.MUSIC, window.PACE, window.ready. -->
+<style>
+@font-face { font-family: "Fraunces"; src: url("node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2") format("woff2-variations"); font-weight: 100 900; font-style: normal; font-display: block; }
+@font-face { font-family: "Fraunces"; src: url("node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2") format("woff2-variations"); font-weight: 100 900; font-style: italic; font-display: block; }
+@font-face { font-family: "Inter"; src: url("node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2") format("woff2-variations"); font-weight: 100 900; font-display: block; }
+:root{
+  --paper: oklch(0.975 0.01 85);
+  --paper2: oklch(0.948 0.02 82);
+  --ink: oklch(0.25 0.04 265);
+  --inkSoft: oklch(0.42 0.035 265);
+  --gold: #E8B44A;
+  --goldText: oklch(0.55 0.11 75);
+  --teal: oklch(0.62 0.075 185);
+  --terra: oklch(0.62 0.11 42);
+  --sticky: #F6DC93;
+  --dotOff: oklch(0.78 0.03 80);
+  --display: "Fraunces";
+  --body: "Inter";
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--paper);color:var(--ink);font-family:var(--body),system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;inset:0;overflow:hidden;background:var(--paper)}
+#grain{position:absolute;inset:0;pointer-events:none;z-index:50;opacity:.55;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='7'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .36  0 0 0 0 .22  0 0 0 .09 0'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>")}
+#vig{position:absolute;inset:0;pointer-events:none;z-index:49;background:radial-gradient(ellipse 80% 75% at 50% 50%, transparent 60%, rgba(90,70,30,.08) 100%)}
+
+.page{position:absolute;inset:0;background:var(--paper);transform-origin:0% 50%;will-change:transform,opacity;display:none}
+.page .shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(60,45,20,0) 40%,rgba(60,45,20,.18));opacity:0}
+
+/* chapter layout: text left, picture right */
+.textcol{position:absolute;left:150px;top:150px;width:640px;height:800px}
+.chap{display:inline-block;position:relative;font-family:var(--display);font-style:italic;font-weight:560;font-size:46px;letter-spacing:-.005em;color:var(--goldText);font-variation-settings:"SOFT" 100,"WONK" 1}
+.chap svg{position:absolute;left:-10px;bottom:-22px;width:calc(100% + 30px);height:30px;overflow:visible}
+.lines{margin-top:64px;display:flex;flex-direction:column;gap:30px}
+.line{font-family:var(--display);font-weight:450;font-size:54px;line-height:1.16;letter-spacing:-.012em;text-wrap:balance;font-variation-settings:"SOFT" 50,"opsz" 72}
+.line .w{display:inline-block;white-space:pre}
+.line b{font-weight:640}
+.foot{position:absolute;left:0;bottom:0;display:flex;align-items:center;gap:22px}
+.foot .lbl{font-size:22px;font-weight:550;color:var(--inkSoft);letter-spacing:.005em;white-space:nowrap}
+.dots{display:flex;gap:9px}
+.dots i{display:block;width:14px;height:14px;border-radius:50%;border:2px solid var(--dotOff);background:transparent}
+.dots i.on{background:var(--gold);border-color:var(--gold)}
+.dots i.now{background:var(--ink);border-color:var(--ink)}
+
+.plate{position:absolute;left:860px;top:120px;width:940px;height:840px;border-radius:34px;overflow:hidden;background:var(--paper2);box-shadow:0 1px 0 rgba(255,255,255,.6) inset, 0 18px 40px -24px rgba(80,60,20,.35)}
+.plate svg{position:absolute;inset:0;width:100%;height:100%}
+
+.stamp{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;width:212px;height:212px;border-radius:50%;
+  border:5px solid var(--terra);color:var(--terra);text-align:center;background:color-mix(in oklab,var(--paper) 86%,transparent);box-shadow:0 0 0 7px color-mix(in oklab,var(--paper) 86%,transparent), 0 0 0 9px color-mix(in oklab,var(--terra) 50%,transparent);z-index:5}
+.stamp small{font-family:var(--body);font-size:17px;font-weight:650;letter-spacing:.06em;opacity:.85}
+.stamp span{font-family:var(--display);font-weight:640;font-size:34px;line-height:1.02;margin-top:6px;letter-spacing:-.01em;padding:0 18px}
+
+/* cover + end */
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.title{font-family:var(--display);font-weight:560;font-size:116px;line-height:1.02;letter-spacing:-.025em;margin-top:22px;text-wrap:balance;font-variation-settings:"SOFT" 60,"opsz" 144;position:relative;z-index:0}
+.hl{position:relative;display:inline-block;white-space:nowrap}
+.hl svg{position:absolute;left:-2%;width:104%;overflow:visible;z-index:-1}
+.coverart{width:260px;height:230px;margin-bottom:44px}
+.coverart svg{width:100%;height:100%}
+
+/* grid pull-back */
+.zwin{position:absolute;left:860px;top:120px;width:940px;height:840px;border-radius:34px;overflow:hidden}
+.grid{position:absolute;left:0;top:0;transform-origin:0 0}
+.tile{position:absolute;width:118px;height:118px;border-radius:22px;background:var(--paper2);overflow:hidden}
+.tile svg{width:100%;height:100%}
+.tile .ok{position:absolute;right:6px;top:6px;width:32px;height:32px;border-radius:50%;background:var(--teal);display:flex;align-items:center;justify-content:center;opacity:0}
+.glabel{position:absolute;font-size:25px;font-weight:600;color:var(--inkSoft);white-space:nowrap;text-align:center}
+.glabel b{font-family:var(--display);font-weight:640;font-size:30px;color:var(--ink);display:block;margin-bottom:2px}
+.line.aside-l{font-size:31px;line-height:1.3;font-style:italic;color:var(--inkSoft);font-weight:430;margin-top:-12px;font-variation-settings:"SOFT" 100,"WONK" 0}
+
+/* who does what */
+.who-head{position:absolute;left:150px;top:118px}
+.who-head .chap{font-size:40px}
+.who-h{font-family:var(--display);font-weight:540;font-size:84px;letter-spacing:-.022em;margin-top:34px;font-variation-settings:"SOFT" 60,"opsz" 144}
+.roles{position:absolute;left:150px;right:150px;top:390px;display:grid;grid-template-columns:repeat(var(--cols,4),1fr);gap:44px}
+.role{position:relative}
+.role .pic{height:330px;border-radius:28px;background:var(--paper2);overflow:hidden;position:relative}
+.role .pic svg{position:absolute;inset:0;width:100%;height:100%}
+.role h3{font-family:var(--display);font-weight:620;font-size:42px;letter-spacing:-.015em;line-height:1.08;margin-top:30px;text-wrap:balance;min-height:2.16em}
+.role p{font-size:25px;line-height:1.4;color:var(--inkSoft);margin-top:14px;font-weight:470;text-wrap:pretty}
+.role.me .pic{box-shadow:0 0 0 4px var(--gold)}
+.sticky{position:absolute;right:-18px;top:-30px;padding:16px 20px 18px;background:var(--sticky);font-family:var(--display);font-style:italic;font-weight:520;font-size:30px;color:var(--ink);box-shadow:0 10px 18px -12px rgba(80,60,20,.55);white-space:nowrap;font-variation-settings:"SOFT" 100,"WONK" 1;z-index:3}
+.sticky::before{content:"";position:absolute;left:50%;top:-12px;width:78px;height:24px;margin-left:-39px;background:rgba(255,253,245,.62);transform:rotate(-3deg)}
+
+.endline{font-size:40px;line-height:1.45;color:var(--ink);margin-top:44px;font-weight:480;max-width:1100px;text-wrap:balance}
+.endsign{font-family:var(--display);font-style:italic;font-weight:480;font-size:40px;margin-top:56px;color:var(--ink);font-variation-settings:"SOFT" 100,"WONK" 1;text-wrap:balance}
+
+/* ---------- 9:16 vertical layout (?v=1). Everything below is scoped to html.v; 16:9 is untouched.
+   Safe zone: text and key art between y 250 and 1500, and left of x 940 (right 140 px kept clear). */
+html.v,html.v body{width:1080px;height:1920px}
+.v .textcol{left:64px;top:250px;width:876px;height:auto}
+.v .lines{margin-top:38px;gap:18px}
+.v .line{font-size:58px;line-height:1.13}
+.v .line.aside-l{font-size:40px;line-height:1.28;margin-top:-4px}
+.v .foot{position:static;margin-top:26px}
+.v .foot .lbl{font-size:27px}
+.v .dots i{width:16px;height:16px}
+.v .plate{left:64px;top:848px;width:876px;height:652px;border-radius:30px}
+.v .stamp{width:196px;height:196px}
+.v .zwin{left:64px;top:840px;width:876px;height:660px;border-radius:0}
+.v .tile{width:78px;height:78px;border-radius:15px}
+.v .tile .ok{width:26px;height:26px;right:3px;top:3px}
+.v .tile .ok svg{width:16px;height:16px}
+.v .glabel{font-size:28px;left:0;width:876px}
+.v .glabel b{font-size:34px}
+.v .who-head{left:64px;top:250px}
+.v .who-h{font-size:84px;margin-top:22px}
+.v .roles{left:64px;right:auto;width:876px;top:468px;grid-template-columns:repeat(2,1fr);gap:40px 36px}
+.v .role .pic{height:270px}
+.v .role h3{font-size:44px;margin-top:20px}
+.v .role p{font-size:32px;margin-top:10px;line-height:1.35}
+.v .center{inset:auto;left:64px;top:250px;width:876px;height:1250px}
+.v .endline{max-width:876px}
+</style>
+<script src="illustrations.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="vig"></div>
+<div id="grain"></div>
+<script>
+(function(){
+const qs=new URLSearchParams(location.search);
+const CFG=qs.get("c")||"example";
+const V=qs.get("v")==="1";
+if(V) document.documentElement.classList.add("v");
+let resolveReady; window.ready=new Promise(r=>resolveReady=r);
+const sc=document.createElement("script"); sc.src="config."+CFG+".js";
+const fail=e=>{ console.error(e); window.bootError=String(e&&e.stack||e); resolveReady(false); };
+sc.onload=()=>{ try{ boot().then(ok=>resolveReady(ok!==false),fail); }catch(e){ fail(e); } };
+sc.onerror=()=>fail("config."+CFG+".js not found");
+document.head.appendChild(sc);
+
+/* ---------- helpers ---------- */
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const prog=(t,a,d)=>clamp((t-a)/d);
+const lerp=(a,b,p)=>a+(b-a)*p;
+const E={outCubic:p=>1-Math.pow(1-p,3),inOut:p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2,outBack:p=>{const c=1.5;return 1+(c+1)*Math.pow(p-1,3)+c*Math.pow(p-1,2)},inOutSine:p=>-(Math.cos(Math.PI*p)-1)/2};
+function rise(el,t,t0,{dy=26,blur=5,d=0.7}={}){const p=E.outCubic(prog(t,t0,d));el.style.opacity=p;el.style.transform=`translateY(${(1-p)*dy}px)`;el.style.filter=p<.99?`blur(${(1-p)*blur}px)`:"none";}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const NB=" ";
+let S, K, C, KEEP=[];
+/* curly quotes, no-break phrases, last-two-words glue (anti-orphan) */
+function prep(txt,{glue=true}={}){
+  let x=String(txt).replace(/(\w)'(\w)/g,"$1’$2").replace(/'/g,"’");
+  for(const ph of KEEP) x=x.split(ph).join(ph.replace(/ /g,NB));
+  // glue the last two words; a four-word phrase becomes two pairs so balanced wrapping can't strand a word
+  if(glue&&S.antiOrphan!==false){ x=x.split("\n").map(seg=>{ const ws=seg.split(" "); if(ws.length===4) return ws[0]+NB+ws[1]+" "+ws[2]+NB+ws[3]; if(ws.length>=3){ const a=ws.pop(), b=ws.pop(); ws.push(b+NB+a); } return ws.join(" "); }).join("\n"); }
+  return x;
+}
+const wordCount=s=>String(s).replace(/\|/g," ").replace(/\n/g," ").replace(/:/g," ").split(/\s+/).filter(Boolean).length;
+const plain=s=>String(s).replace(/\|/g," ").replace(/\n/g," ").replace(/ /g," ");
+/* word spans for the word-by-word reveal; **bold** supported, \n = hard break */
+function words(txt){
+  return prep(txt).split("\n").map(seg=>seg.split(" ").map((w,i,a)=>{
+    const h=esc(w).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
+    return `<span class="w">${h}${i<a.length-1?" ":""}</span>`;}).join("")).join("<br>");
+}
+const marker=(id,w=300,col,sw=9,style="")=>K.marker(id,w,col||C.gold,sw).replace("<svg",`<svg ${style}`);
+function hlTitle(txt,hl,id,bottom,height){
+  const t=prep(txt,{glue:false}); const h=hl==null?t:prep(hl,{glue:false});
+  const i=t.indexOf(h); const span=`<span class="hl">${marker(id,600,C.gold,22,`style="bottom:${bottom};height:${height}"`)}${esc(h)}</span>`;
+  if(i<0) return esc(t);
+  return esc(t.slice(0,i))+span+esc(t.slice(i+h.length));
+}
+
+/* ---------- schedule: the pacing rule, explicit times win ---------- */
+function schedule(){
+  const T=Object.assign({mode:"auto",snap:"bar",aloud:0.35,silent:0.3,minOn:2.0,minGap:1.5,lead:0.3,first:0.5,tail:0.2},S.timing||{});
+  const BEAT=60/(S.bpm||120), BAR=4*BEAT;
+  const out=[]; const fails=[]; let t0=0;
+  S.pages.forEach((pg,pi)=>{
+    const last=pi===S.pages.length-1;
+    const L=pageLines(pg);
+    let t=t0+T.lead, prev=null;
+    L.forEach((ln,j)=>{
+      if(prev!=null) t+=Math.max(T.minGap,T.silent*prev);
+      if(ln.at!=null){ ln.t=t0+ln.at; t=Math.max(t,ln.t); }
+      else ln.t = j===0 ? t0+T.first : Math.floor(t/BEAT+1e-9)*BEAT;
+      prev=ln.words;
+    });
+    // pace.py's own estimate (lines on quarter beats from +lead), so an auto length always passes tools/pace.py
+    let tp=T.lead, pp=null, paceEnd=0;
+    L.forEach(ln=>{ if(pp!=null) tp+=Math.max(T.minGap,T.silent*pp); paceEnd=Math.max(paceEnd,Math.round(tp*4)/4+Math.max(T.minOn,2*T.aloud*ln.words)); pp=ln.words; });
+    const myEnd=Math.max(0,...L.map(ln=>ln.t-t0+Math.max(T.minOn,2*T.aloud*ln.words)));
+    const need=Math.max(myEnd,paceEnd)+(last?0:T.tail);
+    let len=pg.seconds;
+    if(len==null){
+      len=Math.max(need,pg.minSeconds||0,TYPEMIN[pg.type]||0);
+      // page turns land on bar downbeats; the last page has no turn, so it only snaps to the beat
+      const g=last?(T.snap==="none"?0:BEAT):T.snap==="bar"?BAR:T.snap==="half"?2*BEAT:T.snap==="beat"?BEAT:0;
+      if(g){ const end=Math.ceil((t0+len)/g-1e-9)*g; len=end-t0; }
+    }
+    const visEnd=t0+len-(last?0:T.tail);
+    L.forEach(ln=>{ const have=visEnd-ln.t, req=Math.max(T.minOn,2*T.aloud*ln.words); if(have<req-1e-6) fails.push({page:pg.id,line:plain(ln.text),have:+have.toFixed(2),need:+req.toFixed(2)}); });
+    out.push({pg,start:t0,end:+(t0+len).toFixed(3),L,len});
+    t0=+(t0+len).toFixed(3);
+  });
+  return {pages:out,total:t0,fails};
+}
+const TYPEMIN={grid:6,who:6};
+function pageLines(pg){
+  const norm=(l)=>typeof l==="string"?{text:l}:Object.assign({},l);
+  let L;
+  if(pg.type==="cover") L=[{text:pg.title,at:pg.at}];
+  else if(pg.type==="end") L=[{text:pg.title,at:(pg.at||{}).title},{text:pg.fact,at:(pg.at||{}).fact},{text:pg.sign,at:(pg.at||{}).sign}].filter(l=>l.text);
+  else if(pg.type==="who") L=[{text:pg.heading,at:pg.headingAt},...pg.tiles.map(ti=>({text:ti.caption?ti.title+"|"+ti.caption:ti.title,at:ti.at}))];
+  else L=(pg.lines||[]).map(norm);
+  L.forEach(l=>l.words=wordCount(l.text));
+  return L;
+}
+
+/* ---------- build ---------- */
+const stage=()=>$("stage");
+let SC=[], TOTAL=0, ART={}, CUES=[];
+function page(id,html){const d=document.createElement("section");d.className="page";d.id="p-"+id;d.innerHTML=html+`<div class="shade"></div>`;stage().appendChild(d);return d;}
+function artSpec(pg){
+  if(pg.type==="calendar"){ const c=pg.calendar||{}; return {id:"calendar-wall",cropV:c.cropV,params:Object.assign({},c)}; }
+  return pg.art;
+}
+function buildChapter(s,pg){
+  const n=s.lines.length;
+  const pr=pg.progress;
+  const foot=pr?`<div class="foot"><span class="lbl">${esc((pr.label||"Week {n} of {of}").replace("{n}",pr.n).replace("{of}",pr.of))}</span><span class="dots">${Array.from({length:pr.of},(_,i)=>`<i class="${i+1<pr.n?"on":i+1===pr.n?"now":""}"></i>`).join("")}</span></div>`:"";
+  const linesHtml=s.lines.map(([,txt,o],i)=>`<p class="line${o.aside?" aside-l":""}" id="${s.id}-l${i}">${words(txt)}</p>`).join("");
+  const kick=pg.kicker?`<div class="chap" id="${s.id}-chap">${esc(prep(pg.kicker,{glue:false}))}${marker(s.id+"-u",pg.kickerUnderline||(s.type==="grid"?380:260))}</div>`:"";
+  const textcol=`<div class="textcol">${kick}<div class="lines">${linesHtml}</div>${foot}</div>`;
+  if(s.type==="grid"){ page(s.id,textcol+`<div class="zwin" id="${s.id}-zwin"><div class="grid" id="${s.id}-grid"></div></div>`); buildGrid(s,pg); }
+  else {
+    const a=ILLUS_MAKE(artSpec(pg),s.id+"-a",S.hero); ART[s.id]=a;
+    page(s.id,textcol+`<div class="plate" id="${s.id}-plate">${a?a.svg:""}</div>`+s.stamps.map((st,i)=>`<div class="stamp" id="${s.id}-s${i}"><small>${esc(st.label)}</small><span style="${stampSize(st.text)}">${esc(prep(st.text,{glue:false}))}</span></div>`).join(""));
+    if(V&&a){ const sv=$(s.id+"-plate").querySelector("svg"); const vb=sv.viewBox.baseVal; const h=vb.width*652/876; sv.setAttribute("viewBox",`0 ${a.cropV} ${vb.width} ${h}`); sv.setAttribute("preserveAspectRatio","xMidYMid slice"); }
+  }
+}
+/* stamp text: long words shrink so they stay inside the ring (196 px in 9:16, 212 px in 16:9) */
+function stampSize(txt){ const w=Math.max(...String(txt).split(/\s+/).map(x=>x.length)); const lim=V?9:10; return w>lim?`font-size:${Math.max(22,34-3*(w-lim)-2)}px`:""; }
+function shuffle(n,seed){ const a=[...Array(n).keys()]; let x=seed>>>0||1; for(let i=n-1;i>0;i--){ x=(x*1664525+1013904223)>>>0; const j=x%(i+1); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function buildGrid(s,pg){
+  const G=pg.grid; const groups=G.groups; const N=groups.reduce((a,g)=>a+g.count,0);
+  const ex=Math.min(N-1,G.example??0);
+  const g=$(s.id+"-grid"), zw=$(s.id+"-zwin");
+  const tiles=[]; let gi=0;
+  groups.forEach((gr,k)=>{ for(let j=0;j<gr.count;j++) tiles.push({g:k,j,i:gi++}); });
+  tiles.forEach(tl=>{ const d=document.createElement("div"); d.className="tile"; d.id=`${s.id}-t${tl.i}`;
+    const a=tl.i===ex?ILLUS_MAKE(G.exampleArt||"stall-tile",`${s.id}-ex`,S.hero):ILLUS_MAKE({id:G.tileArt||"mini",params:{i:tl.i}},`${s.id}-m${tl.i}`,S.hero);
+    d.innerHTML=a.svg+`<span class="ok"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5,12 l4,4 l9,-10" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    if(tl.i===ex) d.style.boxShadow="0 0 0 5px "+C.gold; g.appendChild(d); });
+  groups.forEach((gr,k)=>{ const e=document.createElement("div"); e.className="glabel"; e.id=`${s.id}-g${k}`; e.innerHTML=`<b>${esc(prep(gr.title||"",{glue:false}))}</b><span>${esc(prep(gr.label||"",{glue:false}))}</span>`; zw.appendChild(e); });
+  const pos={}; let fin;
+  if(!V){
+    const TW=118,GAP=22,SPLIT=56,R=G.rows||5;
+    const cols=groups.map(gr=>Math.ceil(gr.count/R));
+    let x=0; const gx=[];
+    groups.forEach((gr,k)=>{ gx.push(x); x+=cols[k]*(TW+GAP)-GAP+SPLIT; });
+    const GW=x-SPLIT, GH=R*(TW+GAP)-GAP;
+    const s1=Math.min(0.9,918/GW,560/GH), x0=(940-GW*s1)/2, y0=Math.round(Math.max(60,(840-(GH*s1+100))/2));
+    tiles.forEach(tl=>{ const c=cols[tl.g]; pos[tl.i]=[gx[tl.g]+(tl.j%c)*(TW+GAP), Math.floor(tl.j/c)*(TW+GAP)]; });
+    groups.forEach((gr,k)=>{ const e=$(`${s.id}-g${k}`); const cx=x0+(gx[k]+(cols[k]*(TW+GAP)-GAP)/2)*s1; e.style.left=(cx-170)+"px"; e.style.width="340px"; e.style.top=(y0+GH*s1+30)+"px"; });
+    fin={k:s1,ox:x0,oy:y0,T:TW,W:940,H:840,cx:470,cy:420};
+  } else {
+    const T=78,P=86,LH=96;   // LH: room for each group label (screen px, not scaled)
+    const gc=groups.map(gr=>{ if(G.colsV) return G.colsV; for(let d=10;d>=4;d--) if(gr.count%d===0) return d; return 10; });
+    const bh=groups.map((gr,k)=>Math.ceil(gr.count/gc[k])*P-(P-T)), W=Math.max(...gc)*P-(P-T);
+    const f=Math.min(1.6,860/W,(660-groups.length*LH)/bh.reduce((a,b)=>a+b,0));
+    const ox=(876-W*f)/2, oy=0; let y=0; const gy=[];
+    groups.forEach((gr,k)=>{ gy.push(y/f); const e=$(`${s.id}-g${k}`); e.style.top=(y+bh[k]*f+8)+"px"; y+=bh[k]*f+LH; });
+    tiles.forEach(tl=>{ const c=gc[tl.g]; const rowW=c*P-(P-T); pos[tl.i]=[(W-rowW)/2+(tl.j%c)*P, gy[tl.g]+Math.floor(tl.j/c)*P]; });
+    fin={k:f,ox,oy,T,W:876,H:660,cx:438,cy:334};
+  }
+  tiles.forEach(tl=>{ const d=$(`${s.id}-t${tl.i}`); d.style.left=pos[tl.i][0]+"px"; d.style.top=pos[tl.i][1]+"px"; });
+  const J={x:pos[ex][0]+fin.T/2,y:pos[ex][1]+fin.T/2};
+  const done=Math.min(N,G.done??0);
+  const ord=shuffle(N,G.seed||7).filter(i=>i!==ex); const on=new Set([ex,...ord.slice(0,Math.max(0,done-1))]);
+  const rip=shuffle(N,(G.seed||7)+3); const rank={}; let r=0; rip.forEach(i=>{ if(on.has(i)) rank[i]=r++; });
+  const stag=Math.min(0.04,1.2/Math.max(1,done));
+  const fadeOrd=shuffle(N,(G.seed||7)+11); const fo={}; fadeOrd.forEach((i,q)=>fo[i]=q);
+  s.gridInfo={N,ex,J,fin,on,rank,stag,fo,s0:(fin.H===840?840:652)/fin.T,groups:groups.length};
+}
+function buildWho(s,pg){
+  const tiles=pg.tiles;
+  ART[s.id]=tiles.map((ti,i)=>ILLUS_MAKE(ti.art,`${s.id}-a${i}`,S.hero));
+  page(s.id,`<div class="who-head">${pg.kicker?`<div class="chap" id="${s.id}-chap">${esc(prep(pg.kicker,{glue:false}))}${marker(s.id+"-u",pg.kickerUnderline||340)}</div>`:""}<div class="who-h" id="${s.id}-h">${esc(prep(pg.heading,{glue:false}))}</div></div>
+    <div class="roles" style="--cols:${tiles.length}">${tiles.map((ti,i)=>`<div class="role${ti.me?" me":""}" id="${s.id}-r${i}"><div class="pic">${ART[s.id][i]?ART[s.id][i].svg:""}</div><h3>${esc(prep(ti.title))}</h3>${ti.caption?`<p>${esc(prep(ti.caption))}</p>`:""}${ti.sticky?`<div class="sticky" id="${s.id}-n${i}">${esc(prep(ti.sticky,{glue:false}))}</div>`:""}</div>`).join("")}</div>`);
+}
+function buildCover(s,pg){
+  const a=pg.art===null?null:ILLUS_MAKE(pg.art||"sprout",s.id+"-a",S.hero); ART[s.id]=a;
+  page(s.id,`<div class="center">${pg.kicker?`<div class="chap" id="${s.id}-k" style="font-size:40px">${esc(pg.kicker)}</div>`:""}${a?`<div class="coverart">${a.svg}</div>`:""}
+    <div class="title" id="${s.id}-t" style="font-size:${pg.size||132}px">${hlTitle(pg.title,pg.highlight,s.id+"-u","-.1em",".34em")}</div></div>`);
+}
+function buildEnd(s,pg){
+  page(s.id,`<div class="center">${pg.kicker?`<div class="chap" id="${s.id}-k" style="font-size:40px">${esc(prep(pg.kicker,{glue:false}))}</div>`:""}
+    <div class="title" id="${s.id}-t" style="font-size:${(V&&pg.sizeV)||pg.size||150}px;margin-top:26px">${hlTitle(pg.title,pg.highlight,s.id+"-u","-.08em",".3em")}</div>
+    ${pg.fact?`<div class="endline" id="${s.id}-f">${esc(prep(pg.fact))}</div>`:""}
+    ${pg.sign?`<div class="endsign" id="${s.id}-g">${esc(prep(pg.sign))}</div>`:""}</div>`);
+}
+function lineTime(s,line,offset){ const L=s.lines; return L[Math.min(L.length-1,line??0)][0]+(offset||0); }
+function build(){
+  const sch=schedule(); TOTAL=sch.total; window.TIMING_FAILS=sch.fails;
+  SC=sch.pages.map(({pg,start,end,L})=>{
+    const s={id:pg.id,type:pg.type||"chapter",start,end,lines:L.map(l=>[+l.t.toFixed(3),l.text,{aside:!!l.aside}])};
+    if(pg.kicker) s.kicker=pg.kicker;
+    s.stamps=(pg.stamps||[]).map((st,i,all)=>({t:st.at!=null?start+st.at:lineTime(s,st.line??(all.length>1?(i?L.length-1:0):L.length-1),st.offset),label:st.label||"",text:st.text||"",
+      corner:st.corner||(all.length>1?(i?"bottom":"top"):"bottom"),tilt:st.tilt??(i%2?-8:(all.length>1?8:-9))}));
+    if(pg.music) s.music=pg.music;
+    return s;
+  });
+  SC.forEach((s,i)=>{ const pg=S.pages[i];
+    if(s.type==="cover") buildCover(s,pg); else if(s.type==="end") buildEnd(s,pg); else if(s.type==="who") buildWho(s,pg); else buildChapter(s,pg); });
+}
+
+/* ---------- 9:16 + 16:9 text fit: shrink a page's lines (never below 44/48 px) until text clears the art ---------- */
+function fit(){
+  for(const s of SC){ if(!(s.type==="chapter"||s.type==="calendar"||s.type==="grid")) continue;
+    const el=$("p-"+s.id); el.style.display="block"; el.style.transform="none";
+    const lines=[...el.querySelectorAll(".line:not(.aside-l)")], col=el.querySelector(".textcol"), foot=el.querySelector(".foot");
+    const pg=S.pages.find(p=>p.id===s.id);
+    let size=V?(pg.sizeV||58):(pg.size||54); const min=V?48:44;
+    const bottom=()=>{ const lb=el.querySelector(".lines").getBoundingClientRect().bottom; return V?(foot?foot.getBoundingClientRect().bottom:lb):lb; };
+    const limit=V?(el.querySelector(".plate,.zwin").getBoundingClientRect().top-40):(foot?foot.getBoundingClientRect().top-30:col.getBoundingClientRect().bottom);
+    lines.forEach(l=>l.style.fontSize=size+"px");
+    const wide=()=>lines.some(l=>l.scrollWidth>l.clientWidth+1||[...l.querySelectorAll(".w")].some(w=>w.getBoundingClientRect().right>l.getBoundingClientRect().right+1));
+    while((bottom()>limit||wide())&&size>min){ size-=2; lines.forEach(l=>l.style.fontSize=size+"px"); }
+    s.fontSize=size; el.style.display="none";
+  }
+}
+
+/* cover + end titles: the highlighted phrase never wraps, so shrink the title until it fits the column */
+function fitTitles(){
+  for(const s of SC){ if(!(s.type==="cover"||s.type==="end")) continue;
+    const el=$("p-"+s.id); el.style.display="block"; el.style.transform="none";
+    const ti=$(s.id+"-t"), box=el.querySelector(".center"); let size=parseFloat(ti.style.fontSize);
+    const maxW=box.getBoundingClientRect().width-(V?0:200);
+    const over=()=>{ let w=0; ti.querySelectorAll(".hl").forEach(h=>w=Math.max(w,h.getBoundingClientRect().width)); return Math.max(w,ti.scrollWidth)>maxW; };
+    while(over()&&size>60){ size-=4; ti.style.fontSize=size+"px"; }
+    s.titleSize=size; el.style.display="none";
+  }
+}
+
+/* ---------- cues + music sections (exported for soundtrack.py) ---------- */
+function buildCues(){
+  const cu=[]; const add=(t,kind,o={})=>cu.push(Object.assign({t:+t.toFixed(3),kind},o));
+  SC.forEach((s,idx)=>{
+    if(s.end<TOTAL-0.01) add(s.end-0.42,"turn");
+    s.lines.forEach(([t],i)=>add(t+0.05,"tick",{i}));
+    s.stamps.forEach(st=>add(st.t+0.32,"stamp"));
+    const a=ART[s.id]; const L=s.lines.map(l=>l[0]-s.start);
+    (Array.isArray(a)?a:[a]).forEach(x=>{ if(x&&x.cues) x.cues(L).forEach(c=>add(s.start+c.at,c.kind,{note:c.note,v:c.v})); });
+    if(s.type==="grid"){ const gi=s.gridInfo, pg=S.pages[idx]; const tg=lineTime(s,pg.grid.doneLine??s.lines.length-1,0.4);
+      Object.entries(gi.rank).sort((a,b)=>a[1]-b[1]).forEach(([i,rk])=>add(tg+rk*gi.stag+0.15,"glock",{j:rk,n:gi.on.size})); }
+    if(s.type==="who"){ S.pages[idx].tiles.forEach((ti,i)=>{ if(ti.sticky) add(s.lines[i+1][0]+0.75,"tap",{v:0.4}); }); }
+  });
+  cu.sort((a,b)=>a.t-b.t); CUES=cu;
+  const m=S.music||{};
+  const lift=SC.filter(s=>s.type==="grid").map(s=>[s.start,s.end]);
+  const motif=SC.filter(s=>s.music==="motif").map(s=>s.start+0.5);
+  const endS=SC[SC.length-1].type==="end"?SC[SC.length-1].start:TOTAL;
+  const gIdx=m.grooveFrom?SC.findIndex(s=>s.id===m.grooveFrom):Math.min(2,SC.length-1);
+  window.MUSIC={transpose:m.transpose||0,intro:SC[0].type==="cover"?0.5:null,bassFrom:SC[Math.min(1,SC.length-1)].start,padUntil:SC[Math.min(1,SC.length-1)].start+1.5,
+    grooveFrom:SC[Math.max(0,gIdx)].start,lift,motif,end:endS};
+}
+
+/* ---------- seek ---------- */
+function pageVis(s,t){
+  const inP=s.start===0?1:E.outCubic(prog(t,s.start-0.3,0.9));
+  const outP=s.end>=TOTAL?0:E.inOut(prog(t,s.end-0.45,0.8));
+  const show=t>=s.start-0.3&&t<s.end+0.4;
+  return {show,inP,outP};
+}
+function seek(t){
+  window.__t=t;
+  SC.forEach(s=>{
+    const el=$("p-"+s.id); const v=pageVis(s,t);
+    if(!v.show){el.style.display="none";return;} el.style.display="block";
+    // page turn: the outgoing page swings away to the left like a leaf, the incoming one slides in under it.
+    // Each page has its own perspective(), so a turning page never ghosts through another.
+    const x=lerp(70,0,v.inP)+lerp(0,-260,v.outP);
+    el.style.zIndex=v.outP>0?20:10;
+    el.style.opacity=Math.min(v.inP,1-clamp((v.outP-.55)/.45));
+    el.style.transform=`perspective(2400px) translateX(${x}px) rotateY(${lerp(0,16,v.outP)}deg)`;
+    el.querySelector(".shade").style.opacity=v.outP*0.9;
+    const lt=t-s.start;
+    if(s.type==="cover") rCover(s,t,lt); else if(s.type==="end") rEnd(s,t); else if(s.type==="who") rWho(s,t); else { chapter(s,t,lt); if(s.type==="grid") rGrid(s,t); }
+  });
+}
+function chapter(s,t,lt){
+  const ch=$(s.id+"-chap"); if(ch){ rise(ch,t,s.start+0.1,{dy:20,d:0.6}); $(s.id+"-u").style.strokeDashoffset=1-E.outCubic(prog(t,s.start+0.5,0.7)); }
+  s.lines.forEach(([t0,,o],i)=>{
+    const el=$(s.id+"-l"+i);
+    el.querySelectorAll(".w").forEach((w,j)=>rise(w,t,t0+j*0.055,{dy:22,blur:5,d:0.6}));
+    const next=s.lines[i+1]; const dim=next&&!o.aside?E.inOut(prog(t,next[0]-0.1,0.6)):0;
+    el.style.opacity=lerp(1,0.62,dim);
+  });
+  s.stamps.forEach((stp,i)=>{
+    const st=$(s.id+"-s"+i); const p=prog(t,stp.t,0.45); const e=E.outBack(p);
+    st.style.opacity=clamp(p*3);
+    const pos=STAMPPOS[V?"v":"h"][stp.corner]||STAMPPOS[V?"v":"h"].bottom; st.style.left=pos[0]+"px"; st.style.top=pos[1]+"px";
+    st.style.transform=`scale(${lerp(1.7,1,e)}) rotate(${stp.tilt+lerp(-14,0,e)}deg)`;
+    st.style.display=t<stp.t-0.05?"none":"flex";
+  });
+  const a=ART[s.id];
+  if(a&&!Array.isArray(a)){
+    const cam=document.getElementById(s.id+"-a-cam"); if(cam){ const k=lerp(1,1.045,E.inOutSine(prog(t,s.start,s.end-s.start+0.5))); const W=a.def.w/2,H=a.def.h/2; cam.setAttribute("transform",`translate(${W} ${H}) scale(${k}) translate(${-W} ${-H})`); }
+    if(a.anim) a.anim(lt,s.lines.map(l=>l[0]-s.start));
+  }
+}
+const STAMPPOS={h:{top:[1590,96],bottom:[1600,770]},v:{top:[722,836],bottom:[722,1282]}};
+function rGrid(s,t){
+  const gi=s.gridInfo, f=gi.fin, pg=S.pages.find(p=>p.id===s.id), G=pg.grid;
+  const p=E.inOut(prog(t,s.start-0.1,2.6));
+  const k=gi.s0*Math.pow(f.k/gi.s0,p);
+  const px=lerp(f.cx,f.ox+gi.J.x*f.k,p), py=lerp(f.cy,f.oy+gi.J.y*f.k,p);
+  $(s.id+"-grid").style.transform=`translate(${px-gi.J.x*k}px,${py-gi.J.y*k}px) scale(${k})`;
+  const tGoal=lineTime(s,G.doneLine??s.lines.length-1,0.4);
+  const fstep=Math.min(0.01,0.5/gi.N);
+  for(let i=0;i<gi.N;i++){ const tl=$(s.id+"-t"+i); tl.style.opacity=i===gi.ex?1:clamp(prog(t,s.start+0.4+gi.fo[i]*fstep,0.5));
+    const ok=tl.querySelector(".ok"); const q=gi.on.has(i)?E.outBack(prog(t,tGoal+gi.rank[i]*gi.stag,0.4)):0; ok.style.opacity=clamp(q); ok.style.transform=`scale(${q})`; }
+  const tl=lineTime(s,G.labelsLine??Math.min(2,s.lines.length-1),0.3);
+  for(let k2=0;k2<gi.groups;k2++) rise($(`${s.id}-g${k2}`),t,tl+k2*0.3,{dy:14});
+}
+function rWho(s,t){
+  const T=s.start, L=s.lines.map(l=>l[0]);
+  const ch=$(s.id+"-chap"); if(ch){ rise(ch,t,T+0.1,{dy:16}); $(s.id+"-u").style.strokeDashoffset=1-E.outCubic(prog(t,T+0.5,0.7)); }
+  rise($(s.id+"-h"),t,L[0],{dy:24,blur:6});
+  const pg=S.pages.find(p=>p.id===s.id);
+  pg.tiles.forEach((ti,i)=>{ const r=$(`${s.id}-r${i}`); const p=E.outCubic(prog(t,L[i+1],0.7)); r.style.opacity=p; r.style.transform=`translateY(${(1-p)*40}px)`;
+    if(ti.sticky){ const nt=L[i+1]+0.7; const n=$(`${s.id}-n${i}`); const q=E.outBack(prog(t,nt,0.5)); n.style.opacity=clamp(prog(t,nt,0.15)); n.style.transform=`rotate(${5+12*(1-q)}deg) scale(${lerp(.5,1,q)})`; } });
+}
+function rCover(s,t,lt){
+  const k0=$(s.id+"-k"); if(k0) rise(k0,t,0.1,{dy:16});
+  rise($(s.id+"-t"),t,s.lines[0][0],{dy:30,blur:8,d:0.8});
+  const u=$(s.id+"-u"); if(u) u.style.strokeDashoffset=1-E.outCubic(prog(t,s.lines[0][0]+0.8,0.8));
+  const a=ART[s.id]; if(a&&a.anim) a.anim(lt,s.lines.map(l=>l[0]-s.start));
+}
+function rEnd(s,t){
+  const L=s.lines.map(l=>l[0]);
+  const k0=$(s.id+"-k"); if(k0) rise(k0,t,L[0]-0.3,{dy:16});
+  rise($(s.id+"-t"),t,L[0],{dy:30,blur:8,d:0.8}); $(s.id+"-u").style.strokeDashoffset=1-E.outCubic(prog(t,L[0]+0.8,0.8));
+  const f=$(s.id+"-f"), g=$(s.id+"-g"); if(f) rise(f,t,L[1],{dy:18}); if(g) rise(g,t,L[2],{dy:14});
+}
+
+/* ---------- boot ---------- */
+async function boot(){
+  S=window.STORY; if(!S) throw new Error("config did not set window.STORY");
+  K=window.ILLUS_KIT; C=K.C; KEEP=(S.keepTogether||[]).slice().sort((a,b)=>b.length-a.length);
+  const pal=S.palette||{}; K.setPalette(pal);
+  const CSSV={paper:"--paper",plate:"--paper2",ink:"--ink",inkSoft:"--inkSoft",gold:"--gold",goldText:"--goldText",teal:"--teal",terra:"--terra",goldL:"--sticky"};
+  for(const [k,v] of Object.entries(CSSV)) if(pal[k]) document.documentElement.style.setProperty(v,pal[k]);
+  const F=S.fonts||{};
+  (F.faces||[]).forEach(f=>{ const st=document.createElement("style"); st.textContent=`@font-face{font-family:"${f.family}";src:url("${f.src}");font-weight:${f.weight||"100 900"};font-style:${f.style||"normal"};font-display:block}`; document.head.appendChild(st); });
+  if(F.display){ document.documentElement.style.setProperty("--display",`"${F.display}"`); K.fonts.display=F.display; }
+  if(F.body){ document.documentElement.style.setProperty("--body",`"${F.body}"`); K.fonts.body=F.body; }
+  if(S.hero) K.hero=S.hero;
+  build();
+  const D=K.fonts.display, B=K.fonts.body;
+  await document.fonts.load(`520 40px "${D}"`); await document.fonts.load(`italic 520 40px "${D}"`); await document.fonts.load(`500 20px "${B}"`);
+  await document.fonts.ready;
+  fit(); fitTitles(); buildCues();
+  window.SCENES=SC.map(s=>({id:s.id,type:s.type,start:s.start,end:s.end,lines:s.lines.map(([t,x,o])=>[t,plain(x),o]),stamps:s.stamps.map(st=>({t:+st.t.toFixed(3),label:st.label,text:st.text})),fontSize:s.fontSize}));
+  window.TOTAL=TOTAL; window.CUES=CUES;
+  window.PACE=Object.fromEntries(SC.map(s=>[s.id,{lines:s.lines.map(l=>plain(l[1])),seconds:+(s.end-s.start).toFixed(3)}]));
+  window.seek=seek; seek(0); return true;
+}
+})();
+</script>
+</body>
+</html>

@@ -18,8 +18,15 @@ This skill ships working engines in `engines/`. **Copy an engine, don't rebuild 
 | Six beat | `engines/six-beat/` | ~25 s, hard cuts | 16:9 and 9:16 (`:v`) | Feed ads, openers, a clear before and after |
 | Continuous flow | `engines/continuous-flow/` | ~40 s, one camera, no cuts | 16:9 | Walkthroughs, "how it works", landing page heroes |
 | Timeline | `engines/timeline/` | ~25 s, six beat grid | 16:9 and 9:16 (`:v`) | Products that make or process media, or any brand that wants the ad to act out the work: clips snap to the beat on an editor timeline |
+| Storybook | `engines/storybook/` | 60–100 s explainer, page turns | 16:9 and 9:16 (`:v`) | One example person's story for a non-technical audience. Chapter pages built from a parameterized illustration library; captions auto-timed |
+| Living diagram | `engines/living-diagram/` | 60–100 s explainer, one camera with a dive and a pull-back | 16:9 and 9:16 (`:v`) | Who does what among several organizations, and one example person's path through it |
+| Year map | `engines/year-map/` | 60–100 s explainer, a map above a calendar | 16:9 and 9:16 (`:v`) | Scale and geography over a year: groups of dots bloom on dates, with a dive into one example dot |
+| Sentence to site | `engines/sentence-to-site/` | ~40 s walkthrough, one stage, no cuts | 16:9 and 9:16 (`:v`) | Products that turn a short description into a finished thing: the sentence types huge, its key words fly into the result as it builds, then a chat edit and a publish. Light skin |
+| Blueprint | `engines/blueprint/` | ~40 s walkthrough, one drawing sheet, no cuts | 16:9 and 9:16 (`:v`) | Products that plan before they build: a wireframe draws itself with annotations, then a scan line turns the plan into the finished thing exactly over it. Dark, premium look |
 
-Pick by what the product does. The six beat engine is the safe default. The timeline engine is the premium choice when the product's work can be shown as assembly (edits, documents, builds, orders coming together). Continuous flow is for explaining a process step by step. To make something visibly new, see "Adding a template".
+Pick by what the product does. The six beat engine is the safe default. The timeline engine is the premium choice when the product's work can be shown as assembly (edits, documents, builds, orders coming together). Continuous flow is for explaining a process step by step. For a builder-style walkthrough (describe, build, edit, publish), start from sentence to site or blueprint; they share one four-step story and one invented example business, so moving between them is a config copy. To make something visibly new, see "Adding a template".
+
+**Explainers (60 to 100 s, for people who need to understand, not buy):** don't stretch an ad engine. Read `references/explainer-playbook.md` first. It covers the mock-three-directions process, the read-aloud-twice pacing rule (check it with `tools/pace.py` or each engine's `render.mjs pace` and `check` modes), the three explainer engines above, real 9:16 relayout and the QA checklist. Each explainer engine's `README.md` documents its config schema. A 25 s ad cut shown to a family audience read as "too fast" and "too similar to the templates".
 
 ## What the user gets
 
@@ -40,14 +47,15 @@ python3 -m venv .venv && .venv/bin/pip -q install numpy scipy
 - The engines render with system Chrome at `/Applications/Google Chrome.app/...` through playwright-core. Change `CHROME` in `render.mjs` on other machines.
 - Fonts load from `node_modules/@fontsource-variable/*` through `@font-face` at the top of the page. For another brand, install its fonts from npm and edit those lines. If the brand uses system fonts, pick close open stand-ins and say so.
 - `render.mjs` serves the folder over a local HTTP server. Fonts fail to load from `file://`, so never open the page directly for frames.
-- Run long renders in the background. A 25-second cut renders in under a minute on a recent Mac.
+- Run long renders in the background. A 25-second cut renders in under a minute on a recent Mac; the 40 s sentence to site and blueprint cuts take about 20 s with `--jobs 4`.
+- The sentence to site and blueprint engines use `@fontsource-variable/bricolage-grotesque` and `@fontsource-variable/figtree` and take `--c <name>` instead of a positional config; see their READMEs.
 
 ## Step 1: Research before writing a word
 
 - **Brand from code when you have the repo.** Read the CSS tokens (`styles.css`, Tailwind theme, `:root`), the font imports, and the logo or favicon SVG. Chrome supports `oklch()`, so tokens can be pasted as is. Without a repo, open the live site in the browser tool and read computed styles from `:root`, headings, and buttons.
 - **Copy from the product's own pages.** Take the hook from the problem statement, the claim from the hero, and the proofs from the listed features. Use only claims the site makes. Remove em dashes when quoting.
 - **Real numbers from source.** Package prices, credit costs and status labels should come from the code (pricing modules, status label maps), not be invented. Anything you do invent must be clearly fake (Northwind Studio, 142 Alder Lane, Dana).
-- **Honesty about behavior.** Don't animate a feature that doesn't exist. For example, don't show a typed brief being parsed into fields unless the product actually does that. When in doubt, show the real form being filled in.
+- **Honesty about behavior.** Don't animate a feature that doesn't exist. For example, don't show a typed brief being parsed into fields unless the product actually does that. When in doubt, show the real form being filled in. If the cut shows something happening faster than the product does it (a site building in six seconds), say so in the handoff.
 - Check where the ad sends people (the URL on the end card). If that page pitches something else, or an offer code on the card doesn't exist yet, flag it.
 - Regulated or sensitive brands: keep screens generic and say the cut needs client approval.
 
@@ -122,7 +130,8 @@ The six beat engine has a real vertical layout, not a crop. Append `:v` to the c
 - **Reels safe zone:** keep anything important between y 250 and y 1500. The top holds the account bar; the bottom 400 px and the right 140 px hold the caption and buttons.
 - Optional `payoff.linesV` and `payoff.hlV` restack the payoff for vertical. Check them for orphans.
 - The timeline engine's vertical layout stacks the monitor on top, then the bin and order panel, then a compressed timeline. Expect empty background below y 1500; that is the safe zone working.
-- The continuous flow engine is 16:9 only. For a vertical walkthrough, render the stations as a stack instead of reframing the canvas.
+- The continuous flow engine is 16:9 only. For a vertical walkthrough, render the stations as a stack instead of reframing the canvas, or use sentence to site or blueprint.
+- Sentence to site and blueprint have real vertical layouts: the embedded example site switches to its phone layout and is scaled to fit the frame height. Sentence to site moves the step tracker beside the logo and raises the chat from the bottom; blueprint attaches its notes to the parts they describe and puts the title block above the sheet and files, captions and badges in a band below it.
 
 ## Step 7: Soundtrack
 
@@ -151,6 +160,20 @@ Send the MP4s, the WAV and the template zip. List:
 ## Adding a template
 
 When the user wants something visibly new, first mock three directions as two still frames each, in the brand skin, and let them pick. Build the pick as `engines/<name>/` with the same interface: a `?c=` config, a pure `window.seek(t)`, `window.SCENES`, `window.ready`, and a `render.mjs` with `frames` and `video` modes and per-scene re-renders. Then add a row to the engine table above.
+
+Lessons from building the sentence to site and blueprint engines:
+
+- **Take "fresh" literally.** When the user says not to use the existing templates, don't reskin one. Mock the three directions in one `mocks.html` switched by `?f=A1`, all showing the same invented example (business, site), so the comparison is about the idea. Send a tiled sheet plus the six frames and recommend one. Then copy the plumbing, not the look: `render.mjs` and the `soundtrack.py` voices port unchanged; write a new `index.html` and config.
+- **Derive secondary visuals from real layout.** Lay out the finished thing in the page, measure it at boot with `getBoundingClientRect`, and draw wireframes, leader lines, redlines and stamp positions from those boxes. For anything that travels between two live elements, measure both every frame.
+- **Namespace classes per layer.** A generic class (`.url`, `.dim`) shared by the mock product UI and the stage silently restyled the end card and a line of type.
+- **Hide what a reveal replaces** by clipping the layer underneath to the reveal progress (`clip-path: inset(...)`), not by z-order.
+- **Drift big backgrounds with `background-position`, not `transform`,** or their edges show late in the cut.
+- **Handoffs:** fade the outgoing layer within about 0.3 s and bring the incoming one in after it, or both read as doubled text for a few frames.
+- **Mock UI is time-driven too:** button morphs between two measured widths, spinner angles from `t`, typed text from a characters-per-second rate.
+- **Vertical in a new engine:** `:v` adds an `html.v` class; override layout in CSS and inline positions at boot; fit any embedded mock site with a short scale-to-height loop; turn side columns into in-place callouts and a band under the main object; render to a separate `segments-v/` folder.
+- **QA cheaply:** tile 8 to 10 frames at low resolution to triage, open only the suspects at full size, and build the final contact sheet from the encoded MP4.
+- **Hook level:** a quiet intro usually needs its music bus at about 0.5 to 0.6 to sit at least 6 dB under the groove.
+- **Files:** keep the MP4s, WAV, shot list and an engine zip in the user's project, not only the session scratchpad. Fine-detail renders (blueprint grids) pass 30 MB at CRF 16; offer a CRF 20 to 23 copy where uploads are capped.
 
 ## Notes
 
