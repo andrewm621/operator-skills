@@ -261,6 +261,28 @@ $HARNESS/bin/stop <pid>     # refuses any pid launch-bg did not record (start ti
   `type_text`, `click`, `ax_tree`, `ax_press`, `focus_mode`, `front_app`, `scratch_copy`, `private_dir`.
   Swift tools compile on first use into `~/Library/Caches/desktop-app-testing`.
 
+### Dev commands and debug builds (Tauri)
+
+`tauri dev`, and any script that wraps it (for example a `dev:verify` that adds a debug-bridge feature), starts
+`target/debug/<app>` as a bare executable. It comes to the front on every rebuild, so it breaks rule 1 whenever the user
+is active. On 2026-12-14 an agent kept relaunching one while the user was working in the same app, and the two ended up
+"clicking over each other". In `background` mode:
+
+- Don't run the dev command. Build a debug bundle with the test identifier and the bridge feature, for example
+  `pnpm tauri build --debug -b app --features <bridge> --config '{"identifier":"<id>.test","bundle":{"active":true,"createUpdaterArtifacts":false}}'`.
+  Launch `src-tauri/target/debug/bundle/macos/<App>.app` with `launch-bg` and a scratch HOME or seeded state.
+- A project can wrap this in one script (build, `launch-bg`, print the pid and bridge port, `stop` on exit). Prefer
+  that script over hand-typed steps.
+- Hot reload is lost. Iterate at layer 0 (Vite + `mockIPC`) and use the bundle only for the final live check.
+
+### Briefs for other agents
+
+A coordinator that hands work to another session or agent must say how live checks are done. Spell out:
+"use `/test-desktop-app`; run `focus-mode` first; layer 0 and unit tests by default; the real app only as an `.app`
+bundle through `launch-bg` on scratch data; anything needing the app in front is reported as 'needs a live run'".
+Never write "run `pnpm dev:verify`" (or any dev command) as the check: the agent will do exactly that, on the user's
+screen.
+
 ## 6. Probe results (P1 to P6, plus what they turned up)
 
 Probe app: `harness/fixtures/probe-app/Probe.swift`, Swift AppKit + WKWebView, bundle id `com.example.desktop-probe`,

@@ -44,6 +44,10 @@ The playbook, the harness and the measured probe results live next to this skill
    path for anything executed or read as commands). Launch with
    `"$HARNESS/bin/launch-bg" <Test.app> --stderr <file> [--seed-state ...]`: it asserts the app did not become
    frontmost and records the pid. If the project has its own test bridge, use it as layer 1.
+   **Never start the app with its framework's dev command while the mode is `background`**: `tauri dev`, `pnpm dev:verify`,
+   `electron .` and the like run a bare executable that comes to the front. Build a debug `.app` bundle with the test
+   identifier and any bridge feature (for Tauri, `tauri build --debug -b app` with the `--config` overlay and `--features`)
+   and launch that with `launch-bg`.
 4. **Run the checks, inside the guardrails** — Only touch pids `launch-bg` recorded (`pkey`/`pclick`/`pscroll`/
    `ax press|set` and `bin/stop` refuse others). Never address the user's running app by name; no `pkill`/`killall`.
    **Never quit the app under test through the menu, AppleScript, System Events or the Dock in the background**: those
