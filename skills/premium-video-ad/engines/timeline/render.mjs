@@ -2,6 +2,7 @@
 //   node render.mjs frames <config> <out-dir> t1 t2 ...      -> JPEG stills at those seconds
 //   node render.mjs video  <config> <out.mp4> [sceneId ...]  -> per-scene MP4s, then concat (all scenes)
 //   append :v to the config (name:v) for the 1080x1920 vertical layout
+//   set the CHROME env var on machines where Chrome is not at the macOS default path
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { chromium } from 'playwright-core';
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const FPS = 30;
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2', '.css': 'text/css' };
 
 function serve() {

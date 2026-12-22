@@ -4,6 +4,7 @@
 //   node render.mjs join                      (concat segments + mux walkthrough.wav)
 //   node render.mjs cues                      (write cues.json for soundtrack.py)
 //   node render.mjs sheet                     (contact sheet of 12 in-between frames)
+// Set CHROME / FFMPEG env vars on machines with other paths.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,8 +13,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const FFMPEG = "/opt/homebrew/bin/ffmpeg";
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const FFMPEG = process.env.FFMPEG || "/opt/homebrew/bin/ffmpeg";
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const FPS = 30, SEG = 5;
 const args = process.argv.slice(2);
 const mode = args[0];
