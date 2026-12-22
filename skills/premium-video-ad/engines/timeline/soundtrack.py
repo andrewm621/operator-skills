@@ -76,10 +76,11 @@ SECT = [(7, 10, 'Gmaj7'), (10, 13, 'D'), (13, 16, 'A'), (16, 19, 'Bm'), (19, 20.
 
 K, SN, HH, BS, PD, AR, FX, HK, ENDB = (bus() for _ in range(9))
 
-# hook: one quiet chord per line
+# hook: one quiet chord per line. Six-beat's levels (0.16 / 0.12) left this mix's hook only 5.97 dB
+# under the groove; these put it about 7.7 dB under (SKILL.md asks for at least 6).
 for t0, c in [(0, 'Dmaj7'), (1, 'Bm7'), (2, 'Gmaj7')]:
-    for m in CH[c]: place(HK, keys(hz(m+12), 1.4), t0, 0.16)
-place(HK, pad([hz(m) for m in CH['Dmaj7']], 3.0), 0, 0.12)
+    for m in CH[c]: place(HK, keys(hz(m+12), 1.4), t0, 0.13)
+place(HK, pad([hz(m) for m in CH['Dmaj7']], 3.0), 0, 0.10)
 
 # tension: ticks doubling speed, ping per chip, riser, gate
 for t0 in np.arange(3.0, 5.0, 0.5): place(FX, tick(2600), t0, 0.35)
