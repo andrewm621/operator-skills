@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blueprint</title>
+<style>
+@font-face{font-family:"Bricolage";src:url("node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2") format("woff2-variations");font-weight:200 800;font-display:block}
+@font-face{font-family:"Figtree";src:url("node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2-variations");font-weight:300 900;font-display:block}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--navy);color:#fff;font-family:var(--body),system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.abs{position:absolute}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+#stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(1200px 800px at 70% 30%,#0f2a4a,transparent 70%),var(--navy)}
+#grid{position:absolute;inset:0;background-image:linear-gradient(rgba(24,182,246,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(24,182,246,.13) 1px,transparent 1px),linear-gradient(rgba(24,182,246,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(24,182,246,.055) 1px,transparent 1px);background-size:120px 120px,120px 120px,24px 24px,24px 24px}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse 75% 70% at 50% 50%,transparent 55%,rgba(0,0,0,.45) 100%);pointer-events:none}
+.glow{position:absolute;border-radius:50%;filter:blur(110px)}
+.mark{display:inline-flex;align-items:center;justify-content:center;border-radius:22%;background:var(--accent);color:#fff;font-family:var(--display);font-weight:700;flex:none}
+#brand{left:72px;top:58px;display:flex;align-items:center;gap:14px;font-size:26px;font-weight:600;letter-spacing:-.01em;color:#fff}
+#brand .mark{width:42px;height:42px;font-size:22px}
+.grad{background:var(--gradient);-webkit-background-clip:text;background-clip:text;color:transparent}
+.w{display:inline-block;will-change:transform,opacity,filter}
+.big{left:0;right:0;text-align:center;font-family:var(--display);font-weight:800;letter-spacing:-.035em;line-height:1.04;color:#fff}
+.big .ln{white-space:nowrap}
+.big .w{margin:0 .12em}
+
+/* prompt boxes */
+#prompt{left:360px;top:420px;width:1200px;height:170px;border-radius:24px;background:rgba(17,24,39,.78);border:1.5px solid #2a4a6e;box-shadow:0 30px 80px -20px rgba(0,0,0,.6),0 0 0 1px rgba(24,182,246,.08) inset;padding:26px 34px;transform-origin:50% 50%}
+#prompt .lb{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:700;color:var(--ink);margin-bottom:16px}
+#prompt .lb .mark{width:28px;height:28px;font-size:15px}
+#ptxt{font-family:var(--display);font-weight:700;font-size:46px;letter-spacing:-.02em;white-space:nowrap;color:#fff}
+.caret{display:inline-block;width:5px;height:44px;background:var(--accent);vertical-align:-7px;margin-left:5px;border-radius:2px}
+.sendb{position:absolute;right:26px;bottom:26px;width:62px;height:62px;border-radius:16px;background:var(--accent);display:flex;align-items:center;justify-content:center}
+.sendb svg{width:26px;height:26px;color:#fff}
+#eprompt{left:250px;top:956px;width:1160px;height:74px;border-radius:16px;background:rgba(17,24,39,.85);border:1.5px solid #2a4a6e;display:flex;align-items:center;gap:14px;padding:0 12px 0 22px}
+#eprompt .lb{font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap}
+#etxt{flex:1;font-size:24px;font-weight:600;white-space:nowrap;color:#fff}
+#etxt .ph{color:#5f7a96}
+#etxt .ct{display:inline-block;width:3px;height:26px;background:var(--accent);vertical-align:-5px;margin-left:2px}
+#esend{width:52px;height:52px;border-radius:12px;background:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}
+#esend svg{width:22px;height:22px;color:#fff}
+
+/* sheet */
+#world{position:absolute;inset:0;transform-origin:50% 50%}
+#sheet{position:absolute;left:250px;top:150px;width:1160px;height:780px;transform-origin:50% 50%}
+#wire,#over{position:absolute;left:0;top:0;overflow:visible}
+#wire .s{fill:none;stroke:var(--line);stroke-width:2.5;stroke-linejoin:round}
+#wire .d{fill:none;stroke:var(--lineSoft);stroke-width:2;stroke-dasharray:7 7}
+#wire .bar{fill:rgba(120,215,255,.3)}
+#wire .lead{fill:none;stroke:rgba(143,220,255,.55);stroke-width:1.6}
+#wire .x{stroke:rgba(120,215,255,.45);stroke-width:1.6}
+#over .red{fill:none;stroke:var(--red);stroke-width:4;stroke-linecap:round}
+#wire .dot{fill:var(--navy);stroke:var(--ink);stroke-width:2}
+#layer{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 30px 80px -10px rgba(0,0,0,.55)}
+#scan{position:absolute;top:-24px;bottom:-24px;width:6px;margin-left:-3px;border-radius:3px;background:linear-gradient(#38d0ff,#8b5cf6);box-shadow:0 0 30px 8px rgba(56,208,255,.55),0 0 90px 20px rgba(56,208,255,.18)}
+#dim{left:250px;top:112px;width:1160px;height:20px}
+#dim .ln{position:absolute;left:0;right:0;top:9px;height:2px;background:rgba(143,220,255,.6);transform-origin:0 50%}
+#dim .tk{position:absolute;top:0;width:2px;height:20px;background:rgba(143,220,255,.6)}
+#dim .lab{position:absolute;left:50%;top:-30px;transform:translateX(-50%);font-size:16px;color:var(--ink);letter-spacing:.06em;white-space:nowrap}
+#redtag{position:absolute;font-size:16px;font-weight:700;color:var(--red);letter-spacing:.08em;white-space:nowrap}
+#stamp{position:absolute;left:640px;top:96px;width:380px;padding:16px 20px 18px;border:6px double var(--good);border-radius:14px;color:var(--good);text-align:center;transform-origin:50% 50%;background:rgba(6,11,24,.06)}
+#stamp b{display:block;font-family:var(--display);font-weight:800;font-size:96px;line-height:.95;letter-spacing:.04em}
+#stamp span{display:block;font-size:22px;font-weight:700;letter-spacing:.04em;margin-top:6px}
+
+/* the invented generated site */
+.bbar{height:56px;background:#f1f3f6;display:flex;align-items:center;gap:10px;padding:0 20px;border-bottom:1px solid #dde0e6}
+.bbar>i{width:13px;height:13px;border-radius:50%;background:#d5d9e0;display:block}
+.url{margin-left:22px;flex:1;height:34px;border-radius:9px;background:#fff;border:1px solid #dde0e6;display:flex;align-items:center;padding:0 14px;gap:10px;font-size:16px;font-weight:600;color:#3a3a3a;position:relative;overflow:hidden}
+.url .lock{width:14px;height:14px;border:2.5px solid #b9c0cb;border-radius:3px;flex:none}
+.url .u1,.url .u2{position:absolute;left:38px;white-space:nowrap}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:700;background:#e3f8ef;color:#0b8a5f}
+.status .dotg{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.site{position:absolute;left:0;top:56px;width:1651px;height:1030px;transform:scale(.7026);transform-origin:0 0;background:#fbf6ee;color:#14213d;font-family:var(--body)}
+.site .nav{display:flex;align-items:center;justify-content:space-between;padding:0 48px;height:96px;border-bottom:1px solid #eadfcd}
+.site .logo{display:flex;align-items:center;gap:12px;font-family:var(--display);font-weight:800;font-size:30px;letter-spacing:-.02em}
+.site .logo i{width:38px;height:38px;border-radius:9px;background:#f26a2e;display:block;position:relative}
+.site .logo i::after{content:"";position:absolute;left:10px;top:8px;width:18px;height:22px;border:4px solid #fbf6ee;border-top:none;border-radius:0 0 8px 8px}
+.site .links{display:flex;gap:34px;font-size:21px;font-weight:600;color:#45506b}
+.site .ncall{height:56px;padding:0 26px;border-radius:999px;background:#14213d;color:#fff;font-weight:700;font-size:20px;display:flex;align-items:center}
+.site .hero{display:grid;grid-template-columns:1.1fr 1fr;gap:48px;padding:64px 48px 48px}
+.site h1{font-family:var(--display);font-weight:800;font-size:92px;line-height:.98;letter-spacing:-.035em}
+.site h1 .ln{white-space:nowrap;display:inline-block}
+.site h1 .w{margin-right:.2em}
+.site h1 .hot{color:#f26a2e}
+.site .sub{font-size:26px;line-height:1.4;color:#45506b;margin:28px 0 34px;max-width:600px}
+.site .ctas{display:flex;gap:16px;align-items:center}
+.site .b1{height:70px;padding:0 30px;border-radius:14px;background:#f26a2e;color:#fff;font-weight:800;font-size:24px;display:flex;align-items:center;justify-content:center;position:relative;white-space:nowrap}
+.site .b1 span{position:absolute;left:0;right:0;text-align:center}
+.site .b2{height:70px;padding:0 28px;border-radius:14px;border:2px solid #14213d;font-weight:700;font-size:24px;display:flex;align-items:center;white-space:nowrap}
+.site .art{border-radius:26px;background:linear-gradient(160deg,#ffd9b8,#f6a26f 55%,#d9572a);position:relative;overflow:hidden;height:470px}
+.site .van{position:absolute;left:12%;bottom:16%;width:76%;height:44%;background:#fff;border-radius:18px 60px 14px 14px;box-shadow:0 20px 40px rgba(80,30,0,.25)}
+.site .van::before{content:"";position:absolute;right:8%;top:14%;width:26%;height:38%;background:#cfe9f7;border-radius:6px 30px 6px 6px}
+.site .van b{position:absolute;left:8%;top:24%;font-family:var(--display);font-weight:800;font-size:36px;letter-spacing:.02em}
+.site .wh{position:absolute;bottom:-18%;width:15%;aspect-ratio:1;border-radius:50%;background:#14213d;border:12px solid #3b4660}
+.site .sun{position:absolute;right:10%;top:10%;width:104px;height:104px;border-radius:50%;background:#fff3e2;opacity:.85}
+.site .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;padding:0 48px}
+.site .c{background:#fff;border:1px solid #eadfcd;border-radius:18px;padding:28px}
+.site .c b{display:block;font-family:var(--display);font-weight:700;font-size:30px;margin:14px 0 8px}
+.site .c span{font-size:20px;color:#5a6378}
+.site .foot{margin:34px 48px 0;height:84px;border-radius:18px;background:#14213d;color:#fbf6ee;display:flex;align-items:center;justify-content:space-between;padding:0 30px;font-size:22px;font-weight:600}
+.site .foot b{font-family:var(--display);font-weight:800;font-size:26px}
+.site .c i{display:block;width:52px;height:52px;border-radius:14px;background:#fde3d4}
+
+/* right column */
+.note{left:1470px;width:400px}
+.note .k{font-size:16px;color:var(--ink);letter-spacing:.06em;margin-bottom:8px}
+.note .v{font-size:23px;font-weight:600;color:#e9f7ff;white-space:nowrap}
+.note .v.big{font-family:var(--display);font-size:38px;font-weight:700;letter-spacing:-.01em}
+.sw{display:inline-block;width:40px;height:40px;border-radius:9px;border:2px solid rgba(255,255,255,.75);margin-right:10px;transform-origin:50% 50%}
+.file{left:1470px;width:380px;height:52px;border-radius:12px;background:rgba(17,24,39,.85);border:1px solid #253550;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:19px;color:#cfe8f7;white-space:nowrap}
+.file i{width:11px;height:11px;border-radius:50%;background:#3a4a66;display:block;flex:none}
+.file .st{margin-left:auto;font-family:var(--body);font-size:14px;font-weight:700;color:#5f7a96}
+#echip{left:1470px;top:170px;width:390px;border-radius:14px;background:rgba(17,24,39,.9);border:1px solid #253550;padding:16px 18px}
+#echip .a{font-size:18px;font-weight:700;color:#fff;margin-bottom:10px}
+#echip .f{display:flex;align-items:center;gap:10px;font-size:16px;color:#cfe8f7;white-space:nowrap}
+#echip .f i{width:9px;height:9px;border-radius:50%;background:var(--good)}
+#echip code{font-family:ui-monospace,Menlo,monospace;color:#fff}
+#pub{left:1470px;top:620px;height:62px;padding:0 26px;border-radius:14px;background:var(--accent);color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;gap:12px;white-space:nowrap}
+#pub svg{width:22px;height:22px}
+.spin{width:16px;height:16px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#fff}
+.chk{left:1470px;height:56px;padding:0 20px 0 12px;border-radius:12px;background:rgba(17,24,39,.85);border:1px solid #253550;display:flex;align-items:center;gap:12px;font-size:21px;font-weight:700;white-space:nowrap}
+.chk .t{width:32px;height:32px;border-radius:50%;background:var(--good);display:flex;align-items:center;justify-content:center}
+.chk .t svg{width:18px;height:18px;color:#fff}
+
+/* title block */
+#tb{left:1470px;top:790px;width:380px;height:170px;border:2px solid rgba(143,220,255,.65);border-radius:6px;display:grid;grid-template-rows:1fr 1fr 1fr}
+#tb .r{display:flex;align-items:center;padding:0 16px;gap:14px;border-bottom:1.5px solid rgba(143,220,255,.35)}
+#tb .r:last-child{border-bottom:none}
+#tb .k{width:82px;font-size:13px;letter-spacing:.08em;color:var(--ink)}
+#tb .v{font-size:19px;font-weight:700;color:#e9f7ff;white-space:nowrap}
+#tbstat{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:999px;background:rgba(24,182,246,.18);color:var(--sky);font-size:16px;font-weight:800}
+#tbstat i{width:8px;height:8px;border-radius:50%;background:currentColor;display:block}
+
+/* captions */
+.cap{left:250px;top:954px;font-family:var(--display);font-weight:800;font-size:46px;letter-spacing:-.02em;white-space:nowrap}
+.cap .w{margin-right:.22em}
+
+/* end */
+#endcard{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(900px 600px at 50% 46%,rgba(24,182,246,.22),transparent 70%),var(--navy)}
+#endcard .egrid{position:absolute;inset:0;background-image:linear-gradient(rgba(24,182,246,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(24,182,246,.08) 1px,transparent 1px);background-size:120px 120px}
+#endcard .lock{display:flex;align-items:center;gap:32px;position:relative}
+#endcard .mark{width:140px;height:140px;font-size:84px;border-radius:30px}
+#endcard .wm{font-family:var(--display);font-weight:700;font-size:150px;letter-spacing:-.035em;line-height:1;color:#fff}
+#endcard .pill{position:relative;margin-top:56px;height:76px;padding:0 34px;border-radius:999px;background:var(--accent);color:#fff;font-size:30px;font-weight:800;display:flex;align-items:center;gap:14px}
+#endcard .pill i{width:12px;height:12px;border-radius:50%;background:#fff;display:block}
+#endcard .eurl{position:relative;margin-top:30px;font-size:42px;font-weight:700;letter-spacing:-.01em;color:#fff}
+#endcard .small{position:relative;margin-top:14px;font-size:22px;color:var(--ink);font-weight:600}
+/* ---------- 9:16 layout (?c=<name>:v). Reels safe zone: y 250-1500, clear of the right 140 px ---------- */
+html.v,html.v body{width:1080px;height:1920px}
+html.v #brand{left:72px;top:262px}
+html.v #sheet{left:80px;top:420px;width:860px;height:900px}
+html.v #dim{display:none}
+html.v #prompt{left:80px;top:760px;width:860px;height:auto;min-height:230px;padding:24px 28px 104px}
+html.v #ptxt{white-space:normal;font-size:44px;line-height:1.15}
+html.v #eprompt{left:80px;top:1338px;width:860px;height:66px}
+html.v #etxt{font-size:20px}
+html.v .cap{left:80px;top:1336px;font-size:40px}
+html.v #tb{left:80px;top:326px;width:860px;height:62px;grid-template-rows:none;grid-template-columns:1.5fr 1fr 1fr}
+html.v #tb .r{border-bottom:none;border-right:1.5px solid rgba(143,220,255,.35);padding:0 12px;gap:10px}
+html.v #tb .r:last-child{border-right:none}
+html.v #tb .k{width:auto;font-size:12px}
+html.v #tb .v{font-size:17px}
+html.v #tbstat{font-size:15px;height:28px}
+html.v .note{width:auto;background:rgba(6,11,24,.92);border:1.5px solid rgba(143,220,255,.6);border-radius:10px;padding:8px 12px;box-shadow:0 10px 24px rgba(0,0,0,.4)}
+html.v .note .k{font-size:12px;margin-bottom:4px}
+html.v .note .v{font-size:18px}
+html.v .note .v.big{font-size:24px}
+html.v .sw{width:26px;height:26px;margin-right:6px}
+html.v .file{width:282px;height:44px;font-size:15px;padding:0 12px;gap:10px}
+html.v .file .st{font-size:12px}
+html.v #echip{left:80px;top:1420px;width:860px;padding:12px 16px;display:flex;align-items:center;gap:16px}
+html.v #echip .a{margin:0}
+html.v .chk{height:52px;font-size:19px}
+html.v #pub{top:1410px;left:80px;height:52px;font-size:19px;padding:0 20px}
+html.v #stamp{width:300px;padding:12px 16px 14px}
+html.v #stamp b{font-size:72px}
+html.v #stamp span{font-size:18px}
+html.v #payoff .w{display:block;margin:0 auto}
+html.v .site{height:auto}
+html.v .site .links{display:none}
+html.v .site .nav{height:84px;padding:0 32px}
+html.v .site .hero{grid-template-columns:1fr;gap:26px;padding:36px 32px 26px}
+html.v .site h1{font-size:80px}
+html.v .site .sub{font-size:25px;margin:18px 0 24px}
+html.v .site .art{height:250px}
+html.v .site .van{height:64%;bottom:13%;left:14%;width:72%}
+html.v .site .van b{top:16%;font-size:30px}
+html.v .site .wh{width:11%;bottom:-20%;border-width:9px}
+html.v .site .sun{width:76px;height:76px}
+html.v .site .cards{padding:0 32px;gap:14px}
+html.v .site .c{padding:16px}
+html.v .site .c b{font-size:22px}
+html.v .site .c span{font-size:15px}
+html.v .site .foot{margin:22px 32px 0;height:64px;font-size:17px;padding:0 20px}
+html.v .site .foot b{font-size:20px}
+html.v #endcard .mark{width:116px;height:116px;font-size:70px;border-radius:26px}
+html.v #endcard .wm{font-size:116px}
+html.v #endcard .lock{gap:24px}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+(function(){
+const qs=new URLSearchParams(location.search);
+const RAW=qs.get("c")||"example", V=RAW.endsWith(":v"); if(V) document.documentElement.classList.add("v");
+const SW=V?860:1160, SH=V?900:780, SX=V?80:250, SY=V?420:150;
+const s=document.createElement("script"); s.src="config."+RAW.replace(/:v$/,"")+".js";
+let resolveReady; window.ready=new Promise(r=>resolveReady=r);
+const fail=e=>{ console.error(e); window.bootError=String(e&&e.stack||e); resolveReady(false); };
+s.onload=()=>{ try{ boot().then(()=>resolveReady(true),fail); }catch(e){ fail(e); } };
+s.onerror=()=>fail(s.getAttribute("src")+" not found");
+document.head.appendChild(s);
+
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const prog=(t,s,d)=>clamp((t-s)/d);
+const E={outExpo:x=>x>=1?1:1-Math.pow(2,-10*x),outBack:x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)},
+  inCubic:x=>x*x*x,outCubic:x=>1-Math.pow(1-x,3),inOut:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,inOutSine:x=>-(Math.cos(Math.PI*x)-1)/2};
+const $=id=>document.getElementById(id);
+function rise(el,t,st,o={}){ const dy=o.dy??70,blur=o.blur??10,d=o.d??0.7; const p=E.outExpo(prog(t,st,d));
+  el.style.opacity=t<st?0:clamp((t-st)/(d*0.4)); el.style.transform=`translateY(${(1-p)*dy}px)`; const b=(1-p)*blur; el.style.filter=b>0.05?`blur(${b}px)`:"none"; }
+function fadeOutUp(el,t,st,d=0.4){ if(t<st) return; const p=E.inCubic(prog(t,st,d)); el.style.opacity=(+el.style.opacity)*(1-p); el.style.transform+=` translateY(${-40*p}px)`; el.style.filter=`blur(${8*p}px)`; }
+function pop(el,t,st,o={}){ const d=o.d??0.45,from=o.from??0.6; const p=prog(t,st,d); const k=p<=0?0:E.outBack(p);
+  el.style.opacity=t<st?0:clamp(p*3); el.style.transform=`scale(${from+(1-from)*k})`+(o.extra||""); }
+function vis(el,on){ el.style.display=on?"":"none"; }
+function press(el,t,tc){ const p=clamp((t-tc)/0.22); el.style.transform=`scale(${1-0.06*Math.sin(Math.PI*p)})`; }
+const ICON={check:'<path d="M20 6 9 17l-5-5"/>',send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/>'};
+const ico=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+const NS="http://www.w3.org/2000/svg";
+const CUES=[]; window.CUES=CUES; const cue=(t,type,v)=>CUES.push({t:+(+t).toFixed(4),type,v});
+let A,T,R={},WIRE=[],LEADS=[];
+
+async function boot(){
+  A=window.AD; T=A.timing; const B=A.brand, root=document.documentElement.style;
+  for(const [k,v] of Object.entries(B)) root.setProperty("--"+k,v);
+  const S=A.site, P=A.plan, Bd=A.build, Ed=A.edit, Pu=A.publish, TB=A.titleBlock;
+  const capHTML=(id,c)=>`<div class="abs cap" id="${id}"><span class="w">${c[0]}</span><span class="w grad">${c[1]}</span></div>`;
+  $("stage").innerHTML=`
+   <div id="grid"></div>
+   <div class="glow" id="g1" style="left:1200px;top:-200px;width:800px;height:640px;background:rgba(24,182,246,.16)"></div>
+   <div class="glow" id="g2" style="left:-200px;top:640px;width:760px;height:520px;background:rgba(139,92,246,.14)"></div>
+   <div id="vig"></div>
+   <div class="abs" id="brand"><span class="mark">${B.markLetter}</span>${B.name}</div>
+   <div class="abs big" id="hook" style="top:330px;font-size:140px">${A.hook.lines.map((l,i)=>`<div class="ln">${l.map(w=>`<span class="w ${i===A.hook.hl?"grad":""}">${w}</span>`).join("")}</div>`).join("")}</div>
+   <div id="world">
+    <div class="abs" id="dim"><div class="ln" id="dimln"></div><div class="tk" style="left:0"></div><div class="tk" style="right:0"></div><div class="lab mono" id="dimlab">${P.dimension.label}</div></div>
+    <div id="sheet">
+      <div id="layer"><div class="bbar"><i></i><i></i><i></i><div class="url"><span class="lock" id="lock"></span><span class="u1" id="u1">${S.previewUrl}</span><span class="u2" id="u2">${S.liveUrl}</span><span class="status" id="status"><span class="dotg"></span>Ready</span></div></div>
+        <div class="site" id="site">
+          <div class="nav" id="snav"><div class="logo" id="logo"><i></i>${S.name}</div><div class="links" id="links">${S.links.map(l=>`<span>${l}</span>`).join("")}</div><div class="ncall" id="ncall">${S.navCall}</div></div>
+          <div class="hero"><div>
+            <h1>${S.h1.map((l,i)=>`<div class="ln" id="h1l${i}">${l.map(w=>`<span class="w${i===S.h1hot?" hot":""}">${w}</span>`).join("")}</div><br>`).join("")}</h1>
+            <div class="sub" id="ssub">${S.sub}</div>
+            <div class="ctas"><span class="b1" id="b1"><span id="b1a">${S.call}</span><span id="b1b">${S.callAfter}</span></span><span class="b2" id="b2">${S.second}</span></div>
+          </div><div class="art" id="sart"><div class="sun"></div><div class="van"><b>${S.van}</b><i class="wh" style="left:12%"></i><i class="wh" style="left:62%"></i></div></div></div>
+          <div class="cards" id="cards">${S.cards.map((c,i)=>`<div class="c" id="cd${i}"><i></i><b>${c[0]}</b><span>${c[1]}</span></div>`).join("")}</div>
+          <div class="foot" id="sfoot"><b>${S.name}</b><span>${S.foot}</span></div>
+        </div></div>
+      <svg id="wire" width="${SW}" height="${SH}"></svg><svg id="over" width="${SW}" height="${SH}"></svg>
+      <div id="scan"></div>
+      <div id="redtag" class="mono">${Ed.rev}</div>
+      <div id="stamp"><b>${Pu.stampText}</b><span>${S.liveUrl}</span></div>
+    </div>
+    ${P.notes.map((n,i)=>`<div class="abs note" id="nt${i}" style="top:${160+i*100}px"><div class="k mono">${n.k}</div><div class="v${n.big?" big":""}">${n.swatches?n.swatches.map((c,j)=>`<span class="sw" id="sw${j}" style="background:${c}"></span>`).join(""):n.v}</div></div>`).join("")}
+    ${Bd.files.map((f,i)=>`<div class="abs file mono" id="fl${i}" style="top:${165+i*66}px"><i></i>${f[0]}<span class="st"></span></div>`).join("")}
+    <div class="abs" id="echip"><div class="a">Done.</div><div class="f"><i></i><code>${Ed.file}</code>${Ed.fileNote}</div></div>
+    ${Pu.checks.map((c,i)=>`<div class="abs chk" id="ck${i}" style="top:${170+i*72}px"><span class="t">${ico("check")}</span>${c[0]}</div>`).join("")}
+    <div class="abs" id="pub"><span id="pubtxt"></span></div>
+    <div class="abs" id="tb"><div class="r"><span class="k mono">PROJECT</span><span class="v">${TB.project}</span></div><div class="r"><span class="k mono">SHEET</span><span class="v">${TB.sheet}</span></div><div class="r"><span class="k mono">STATUS</span><span id="tbstat"><i></i><span id="tbtxt"></span></span></div></div>
+    ${capHTML("cap0",P.caption)}${capHTML("cap1",Bd.caption)}${capHTML("cap2",Pu.caption)}
+   </div>
+   <div class="abs" id="prompt"><div class="lb"><span class="mark">${B.markLetter}</span>${A.describe.label}</div><div id="ptxt"></div><div class="sendb" id="psend">${ico("send")}</div></div>
+   <div class="abs" id="eprompt"><span class="lb mono">${Ed.label.toUpperCase()}</span><div id="etxt"></div><div id="esend">${ico("send")}</div></div>
+   <div class="abs big" id="payoff" style="top:96px;font-size:128px">${A.payoff.words.map((w,i)=>`<span class="w ${i===A.payoff.hl?"grad":""}">${w}</span>`).join("")}</div>
+   <div id="endcard"><div class="egrid"></div><div class="lock"><span class="mark" id="e-mark">${B.markLetter}</span><span class="wm" id="e-wm">${B.name}</span></div>
+     <div class="pill" id="e-pill"><i></i>${A.end.pill}</div><div class="eurl" id="e-url">${A.end.url}</div><div class="small" id="e-small">${A.end.small}</div></div>`;
+  await document.fonts.load('700 40px Bricolage'); await document.fonts.load('800 40px Bricolage'); await document.fonts.load('600 20px Figtree'); await document.fonts.load('800 20px Figtree');
+  await document.fonts.ready;
+  if(V){
+    Object.assign($("hook").style,{top:"720px",fontSize:"104px"}); Object.assign($("payoff").style,{top:"360px",fontSize:"116px"});
+    const site=$("site"), avail=SH-56; let sc=0.9;
+    for(let k=0;k<3;k++){ site.style.width=(SW/sc)+"px"; sc=Math.min(0.9,avail/site.scrollHeight); }
+    site.style.width=(SW/sc)+"px"; site.style.transform=`scale(${sc})`;
+  }
+  measure(); buildWire(); buildCues();
+  if(V) placeVertical();
+  window.SCENES=[["hook",T.hook,T.describe],["describe",T.describe,T.plan],["plan",T.plan,T.build],["build",T.build,T.edit],["edit",T.edit,T.publish],["publish",T.publish,T.payoff],["payoff",T.payoff,T.end],["end",T.end,T.total]].map(([id,start,end])=>({id,start,end}));
+  window.TOTAL=T.total; seek(0);
+}
+
+/* measure the real site layout (in sheet coordinates) so the plan matches what gets built */
+function measure(){
+  const sh=$("sheet").getBoundingClientRect();
+  const r=el=>{ const b=(typeof el==="string"?document.querySelector(el):el).getBoundingClientRect(); return {x:b.left-sh.left,y:b.top-sh.top,w:b.width,h:b.height}; };
+  ["#sfoot","#snav","#logo","#links","#ncall","#ssub","#b1","#b2","#sart","#cards","#h1l0","#h1l1","#h1l2"].forEach(s=>R[s]=r(s));
+  R.cards=[0,1,2].map(i=>r("#cd"+i)); R.bar={x:0,y:0,w:SW,h:56};
+  const b1=$("b1"); R.b1w=[$("b1a").scrollWidth+60,$("b1b").scrollWidth+60]; // unscaled site px
+  R.siteScale=0.7026;
+}
+function placeVertical(){
+  // notes attach to the part of the plan they describe; status items sit in the band under the sheet
+  const at=(el,x,y)=>Object.assign(el.style,{left:x+"px",top:y+"px"});
+  const P=A.plan.notes, n=i=>$("nt"+i), w=i=>n(i).offsetWidth;
+  const lg=R["#logo"], nc=R["#ncall"], h1=R["#h1l1"], art=R["#sart"], b1=R["#b1"], b2=R["#b2"];
+  at(n(0),SX+lg.x,SY+lg.y+lg.h+12);
+  at(n(1),SX+nc.x+nc.w-w(1),SY+nc.y+nc.h+12);
+  at(n(2),SX+art.x+18,SY+art.y+18);
+  at(n(3),SX+SW-24-w(3),SY+h1.y);
+  at(n(4),SX+b2.x+b2.w+16,SY+b1.y+b1.h/2-n(4).offsetHeight/2);
+  A.build.files.forEach((f,i)=>at($("fl"+i),80+(i%3)*292,1404+Math.floor(i/3)*52));
+  A.publish.checks.forEach((c,i)=>at($("ck"+i),330+i*250,1410));
+  const st=$("stamp"); st.style.left=(art.x+art.w/2-st.offsetWidth/2)+"px"; st.style.top=(art.y+art.h/2-st.offsetHeight/2)+"px";
+}
+function mk(tag,attrs,group,at,extra={}){ const e=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs)) e.setAttribute(k,v); $(group==="red"?"over":"wire").appendChild(e); WIRE.push({e,group,at,...extra}); return e; }
+function rect(b,cls,group,at,rx=6,extra){ return mk("rect",{x:b.x,y:b.y,width:b.w,height:b.h,rx,class:cls,pathLength:1},group,at,extra); }
+function buildWire(){
+  const G=A.plan.groups, s=R.siteScale;
+  rect({x:0,y:0,w:SW,h:SH},"s","frame",G.frame,16);
+  mk("line",{x1:0,y1:56,x2:SW,y2:56,class:"d",pathLength:1},"frame",G.frame+0.15);
+  [20,42,64].forEach((x,i)=>mk("circle",{cx:x+6,cy:28,r:6,class:"s",pathLength:1},"frame",G.frame+0.2+i*0.04));
+  rect({x:110,y:12,w:SW-130,h:32},"d","frame",G.frame+0.25,9);
+  mk("line",{x1:0,y1:R["#snav"].y+R["#snav"].h,x2:SW,y2:R["#snav"].y+R["#snav"].h,class:"d",pathLength:1},"nav",G.nav);
+  rect(R["#logo"],"s","nav",G.nav+0.05,6); rect(R["#links"],"d","nav",G.nav+0.1,4); rect(R["#ncall"],"s","nav",G.nav+0.15,R["#ncall"].h/2);
+  ["#h1l0","#h1l1","#h1l2"].forEach((k,i)=>{ const b=R[k]; mk("rect",{x:b.x,y:b.y+b.h*0.18,width:0,height:b.h*0.64,rx:6,class:"bar"},"text",G.text+i*0.08,{bar:b.w}); });
+  const sb=R["#ssub"]; [0,1].forEach(i=>mk("rect",{x:sb.x,y:sb.y+8+i*26,width:0,height:12,rx:6,class:"bar"},"text",G.text+0.3+i*0.06,{bar:i?sb.w*0.55:sb.w*0.95}));
+  rect(R["#b1"],"s","ctas",G.ctas,10); rect(R["#b2"],"d","ctas",G.ctas+0.08,10);
+  const a=R["#sart"]; rect(a,"s","art",G.art,18);
+  mk("line",{x1:a.x,y1:a.y,x2:a.x+a.w,y2:a.y+a.h,class:"x",pathLength:1},"art",G.art+0.15); mk("line",{x1:a.x+a.w,y1:a.y,x2:a.x,y2:a.y+a.h,class:"x",pathLength:1},"art",G.art+0.2);
+  R.cards.forEach((c,i)=>{ const cl=Math.max(0,Math.min(c.h,SH-c.y)); rect({x:c.x,y:c.y,w:c.w,h:cl},"d","cards",G.cards+i*0.08,12);
+    rect({x:c.x+20,y:c.y+20,w:36,h:36},"s","cards",G.cards+0.1+i*0.08,10); });
+  const f=R["#sfoot"]; if(f.y<SH-12) rect({x:f.x,y:f.y,w:f.w,h:Math.min(f.h,SH-10-f.y)},"d","cards",G.cards+0.3,12);
+  // leader lines from each part to its note
+  if(!V) A.plan.notes.forEach((n,i)=>{ const b=R[n.from]; const x1=b.x+b.w, y1=b.y+b.h/2, x2=1470-250-12, y2=160+i*100+12-150;
+    const p=mk("path",{d:`M${x1} ${y1} C${x1+120} ${y1} ${x2-140} ${y2} ${x2} ${y2}`,class:"lead",pathLength:1},"lead",n.at-0.1);
+    const d1=mk("circle",{cx:x1,cy:y1,r:5,class:"dot"},"leaddot",n.at-0.1); LEADS.push(p,d1); });
+  // redline around the final call button
+  const b1=R["#b1"]; const fw=R.b1w[1]*1.08*s; const cx=b1.x+fw/2, cy=b1.y+b1.h*1.08/2;
+  mk("ellipse",{cx,cy,rx:fw/2+24,ry:b1.h/2+22,class:"red",pathLength:1,transform:`rotate(-3 ${cx} ${cy})`},"red",A.edit.redline);
+  R.red={x:cx-fw/2-10,y:cy+b1.h/2+30};
+}
+
+function buildCues(){
+  const D=A.describe,P=A.plan,Bd=A.build,Ed=A.edit,Pu=A.publish;
+  let k=0; A.hook.lines.forEach((l,i)=>l.forEach((w,j)=>cue(T.hook+0.3+i*1.0+j*0.25,"word",k++)));
+  cue(T.describe,"pop"); for(let i=0;i<D.text.length;i++) if(D.text[i]!==" ") cue(D.typeStart+i/D.cps,"key");
+  cue(D.send,"click"); Object.values(P.groups).forEach(g=>cue(g,"draw")); P.notes.forEach(n=>cue(n.at,"pop"));
+  cue(T.build,"impact"); cue(Bd.scan[0],"scan",Bd.scan[1]-Bd.scan[0]); Bd.files.forEach(f=>cue(f[1],"land")); cue(Bd.readyAt,"chime");
+  cue(T.edit,"pop"); for(let i=0;i<Ed.message.length;i++) if(Ed.message[i]!==" ") cue(Ed.typeStart+i/Ed.cps,"key");
+  cue(Ed.send,"click"); cue(Ed.redline,"draw"); cue(Ed.fileAt,"pop"); cue(Ed.morph+0.5,"chime");
+  cue(Pu.show,"pop"); cue(Pu.press,"click"); cue(Pu.url,"pop"); cue(Pu.stamp,"stamp"); Pu.checks.forEach(c=>cue(c[1],"pop"));
+  cue(T.payoff,"rise",A.payoff.at-T.payoff); cue(A.payoff.at,"impact"); A.payoff.words.forEach((w,i)=>cue(A.payoff.at+i*0.5,"word",i+2));
+  cue(T.end,"endfade"); cue(T.end+0.3,"pop"); cue(T.end+1.0,"pop"); cue(T.end+1.5,"word",0);
+  CUES.sort((x,y)=>x.t-y.t);
+}
+
+function typed(text,t,start,cps){ if(t<start) return ""; return text.slice(0,Math.min(text.length,Math.floor((t-start)*cps)+1)); }
+function caption(id,t,st,end){ const el=$(id); const on=t>=st-0.05&&t<end+0.45; vis(el,on); if(!on) return; el.querySelectorAll(".w").forEach((w,i)=>{ rise(w,t,st+i*0.25,{dy:40,blur:8,d:0.6}); fadeOutUp(w,t,end,0.4); }); }
+
+function seek(t){
+  window.__t=t; const D=A.describe,P=A.plan,Bd=A.build,S=A.site,Ed=A.edit,Pu=A.publish;
+  $("grid").style.opacity=clamp(t/1.2); $("grid").style.backgroundPosition=`${-12*t}px ${-6*t}px`;
+  $("g1").style.transform=`translate(${110*Math.sin(t*0.2)}px,${70*Math.cos(t*0.16)}px)`; $("g2").style.transform=`translate(${120*Math.cos(t*0.14)}px,${60*Math.sin(t*0.18)}px)`;
+  const endO=E.outCubic(prog(t,T.end,0.45)); $("brand").style.opacity=clamp(t/0.5)*(1-endO);
+
+  // hook
+  const hook=$("hook"); vis(hook,t<T.describe);
+  if(t<T.describe){ let k=0; const n0=A.hook.lines[0].length; hook.querySelectorAll(".w").forEach(w=>{ const li=k<n0?0:1,j=li?k-n0:k; rise(w,t,T.hook+0.3+li*1.0+j*0.25,{dy:80,blur:12,d:0.8}); fadeOutUp(w,t,T.describe-0.5+k*0.03,0.4); k++; }); }
+
+  // describe prompt
+  const pr=$("prompt"); const pOn=t>=T.describe&&t<D.send+0.6; vis(pr,pOn);
+  if(pOn){ const inn=E.outExpo(prog(t,T.describe,0.7)), out=E.inOut(prog(t,D.send+0.05,0.5));
+    pr.style.opacity=clamp((t-T.describe)/0.3)*(1-out);
+    pr.style.transform=`translate(${lerp(0,V?0:700,out)}px,${lerp(40*(1-inn),V?-430:390,out)}px) scale(${lerp(lerp(0.96,1,inn),0.3,out)})`;
+    const txt=typed(D.text,t,D.typeStart,D.cps); const caretOn=t<D.send&&(t<D.typeStart+D.text.length/D.cps+0.1||Math.floor(t/0.5)%2===0);
+    const html=txt+(caretOn?'<span class="caret"></span>':""); const pt=$("ptxt"); if(pt.innerHTML!==html) pt.innerHTML=html;
+    press($("psend"),t,D.send); $("psend").style.background=t>=D.send?"var(--accentDeep)":""; }
+
+  // world drift and payoff pull-back
+  const pay=E.inOut(prog(t,T.payoff,1.0));
+  $("world").style.transform=`scale(${1+0.012*Math.sin(t*0.5)})`;
+  const sheet=$("sheet"); const sheetOn=t>=A.plan.groups.frame-0.1&&t<T.end+0.5; vis(sheet,sheetOn);
+  sheet.style.transform=V?`translate(${lerp(0,30,pay)}px,${lerp(0,250,pay)}px) scale(${lerp(1,0.55,pay)})`:`translate(${lerp(0,130,pay)}px,${lerp(0,190,pay)}px) scale(${lerp(1,0.6,pay)})`;
+
+  // wireframe draw
+  const reveal=E.inOut(prog(t,Bd.scan[0],Bd.scan[1]-Bd.scan[0])); // 0..1 across
+  WIRE.forEach(w=>{ const p=E.outCubic(prog(t,w.at,0.5));
+    if(w.bar!=null){ w.e.setAttribute("width",w.bar*p); w.e.style.opacity=p>0?1:0; }
+    else if(w.group==="leaddot"){ w.e.style.opacity=clamp((t-w.at)/0.15); }
+    else { w.e.style.strokeDasharray="1 1"; w.e.style.strokeDashoffset=1-p; w.e.style.opacity=t<w.at?0:1; }
+    if(w.group==="lead"||w.group==="leaddot"){ const f=1-clamp((t-T.build)/0.35); w.e.style.opacity=(+w.e.style.opacity)*f; }
+    if(w.group==="red"){ w.e.style.opacity=t<w.at?0:1-clamp((t-T.publish)/0.4); }
+  });
+  $("wire").style.opacity=1-pay; $("wire").style.clipPath=`inset(-60px -500px -60px ${reveal*SW}px)`;
+  // dimension line
+  const dm=$("dim"); const dOn=t>=P.dimension.at&&t<T.payoff+0.5; vis(dm,dOn); if(dOn){ const p=E.outCubic(prog(t,P.dimension.at,0.7)); $("dimln").style.transform=`scaleX(${p})`; dm.style.opacity=clamp((t-P.dimension.at)/0.2)*(1-pay); $("dimlab").style.opacity=clamp((t-P.dimension.at-0.4)/0.3); }
+
+  // site layer revealed by the scan
+  const layer=$("layer"); const lOn=t>=Bd.scan[0]; vis(layer,lOn);
+  if(lOn){ layer.style.clipPath=`inset(0 ${(1-reveal)*100}% 0 0 round 16px)`; }
+  const sc=$("scan"); const scOn=t>=Bd.scan[0]-0.1&&t<Bd.scan[1]+0.3; vis(sc,scOn); if(scOn){ sc.style.left=(reveal*SW)+"px"; sc.style.opacity=clamp((t-Bd.scan[0]+0.1)/0.15)*(1-clamp((t-Bd.scan[1])/0.3)); }
+  const stt=$("status"); stt.style.opacity=t>=Bd.readyAt&&t<Pu.url?1:0; if(t>=Bd.readyAt&&t<Pu.url) pop(stt,t,Bd.readyAt,{from:0.7});
+  // call button change
+  const m=E.inOut(prog(t,Ed.morph,0.5)), b1=$("b1");
+  b1.style.width=lerp(R.b1w[0],R.b1w[1]*1.08,m)+"px"; b1.style.height=lerp(70,76,m)+"px"; b1.style.fontSize=lerp(24,26,m)+"px";
+  $("b1a").style.opacity=1-clamp(m*2); $("b1b").style.opacity=clamp(m*2-1);
+  b1.style.boxShadow=t>=Ed.morph&&t<Ed.morph+0.8?`0 0 0 ${10*Math.sin(Math.PI*prog(t,Ed.morph,0.8))}px rgba(255,107,74,.35)`:"none";
+  const rt=$("redtag"); rt.style.left=R.red.x+"px"; rt.style.top=R.red.y+"px"; rt.style.opacity=t<Ed.redline+0.3?0:clamp((t-Ed.redline-0.3)/0.2)*(1-clamp((t-T.publish)/0.4));
+  // url morph
+  const u=E.inOut(prog(t,Pu.url,0.5)); $("u1").style.opacity=1-u; $("u1").style.transform=`translateY(${-16*u}px)`; $("u2").style.opacity=u; $("u2").style.transform=`translateY(${16*(1-u)}px)`; $("lock").style.borderColor=u>0.5?"var(--good)":"";
+  // stamp
+  const stp=$("stamp"); const sOn=t>=Pu.stamp-0.05; vis(stp,sOn);
+  if(sOn){ const p=prog(t,Pu.stamp,0.22); const k=E.inCubic(p); const settle=Math.sin(Math.PI*prog(t,Pu.stamp+0.22,0.3))*0.04;
+    stp.style.opacity=clamp(p*4); stp.style.transform=`rotate(-9deg) scale(${lerp(1.9,1,k)-settle})`; }
+
+  // right column: notes
+  const colO=1-E.inCubic(prog(t,T.payoff,0.4));
+  P.notes.forEach((n,i)=>{ const el=$("nt"+i); const on=t>=n.at&&t<T.build+0.5; vis(el,on); if(!on) return; rise(el,t,n.at,{dy:24,blur:6,d:0.5}); el.style.opacity=(+el.style.opacity)*(1-clamp((t-T.build)/0.35));
+    if(n.swatches) n.swatches.forEach((c,j)=>pop($("sw"+j),t,n.at+0.1+j*0.12,{from:0.3})); });
+  Bd.files.forEach((f,i)=>{ const el=$("fl"+i); const st=T.build+0.25+i*0.12; const on=t>=st&&t<T.edit+0.4; vis(el,on); if(!on) return;
+    rise(el,t,st,{dy:24,blur:6,d:0.5}); el.style.opacity=(+el.style.opacity)*(1-clamp((t-T.edit)/0.35));
+    const done=t>=f[1], cur=!done&&(i===0||t>=Bd.files[i-1][1]); const dot=el.querySelector("i"), lab=el.querySelector(".st");
+    dot.style.background=done?"var(--good)":cur?"var(--accent)":"#3a4a66"; dot.style.boxShadow=cur?`0 0 0 ${4+2*Math.sin(t*8)}px rgba(24,182,246,.25)`:"none";
+    const lt=done?"written":cur?"writing":"queued"; if(lab.textContent!==lt) lab.textContent=lt; lab.style.color=done?"#5fd3a4":cur?"var(--sky)":"#5f7a96";
+    el.style.borderColor=cur?"rgba(24,182,246,.6)":""; if(done&&t<f[1]+0.4) el.style.transform+=` scale(${1+0.04*Math.sin(Math.PI*prog(t,f[1],0.3))})`; });
+  const ec=$("echip"); const eOn=t>=Ed.fileAt&&t<T.publish+0.4; vis(ec,eOn); if(eOn){ pop(ec,t,Ed.fileAt,{from:0.7}); ec.style.opacity=(+ec.style.opacity)*(1-clamp((t-T.publish)/0.35)); }
+  Pu.checks.forEach(([,at],i)=>{ const el=$("ck"+i); const on=t>=at&&t<T.end; vis(el,on); if(on){ pop(el,t,at,{from:0.5}); el.style.opacity=(+el.style.opacity)*colO; } });
+  const pb=$("pub"); const pbOn=t>=Pu.show&&t<T.end; vis(pb,pbOn);
+  if(pbOn){ const busy=t>=Pu.press&&t<Pu.url, done=t>=Pu.url; const k=String(busy)+done;
+    if(pb.dataset.k!==k||busy){ $("pubtxt").innerHTML=done?`${ico("check")}${Pu.done}`:busy?`<span class="spin" style="transform:rotate(${t*540}deg)"></span>${Pu.busy}`:`${ico("globe")}${Pu.button}`; $("pubtxt").style.display="flex"; $("pubtxt").style.alignItems="center"; $("pubtxt").style.gap="12px"; pb.dataset.k=k; }
+    pb.style.background=done?"var(--good)":busy?"var(--accentDeep)":""; pop(pb,t,Pu.show,{from:0.7}); if(t>=Pu.press&&t<Pu.press+0.25) press(pb,t,Pu.press); pb.style.opacity=(+pb.style.opacity)*colO; }
+  // title block
+  const tb=$("tb"); const tbOn=t>=A.titleBlock.status[0][0]&&t<T.end; vis(tb,tbOn);
+  if(tbOn){ rise(tb,t,A.titleBlock.status[0][0],{dy:30,blur:6,d:0.6}); tb.style.opacity=(+tb.style.opacity)*colO;
+    let cur=A.titleBlock.status[0]; A.titleBlock.status.forEach(s=>{ if(t>=s[0]) cur=s; });
+    if($("tbtxt").textContent!==cur[1]) $("tbtxt").textContent=cur[1];
+    const st=$("tbstat"); const live=cur[1]==="Live", rev=cur[1].startsWith("Revision"), ready=cur[1]==="Ready";
+    st.style.background=live?"rgba(16,185,129,.2)":rev?"rgba(255,107,74,.18)":ready?"rgba(16,185,129,.14)":"rgba(24,182,246,.18)"; st.style.color=live||ready?"#5fd3a4":rev?"var(--red)":"var(--sky)";
+    st.style.transform=`scale(${1+0.12*Math.sin(Math.PI*prog(t,cur[0],0.3))})`; }
+  // captions
+  caption("cap0",t,P.captionAt,T.build-0.45); caption("cap1",t,Bd.captionAt,T.edit-0.45); caption("cap2",t,Pu.captionAt,T.payoff-0.1);
+  // edit prompt
+  const ep=$("eprompt"); const epOn=t>=T.edit&&t<T.publish+0.5; vis(ep,epOn);
+  if(epOn){ rise(ep,t,T.edit,{dy:40,blur:6,d:0.6}); const out=E.inCubic(prog(t,T.publish,0.4)); ep.style.opacity=(+ep.style.opacity)*(1-out);
+    const sent=t>=Ed.send; const txt=sent?"":typed(Ed.message,t,Ed.typeStart,Ed.cps); const caretOn=!sent&&t>=Ed.typeStart-0.3&&(t<Ed.typeStart+Ed.message.length/Ed.cps+0.1||Math.floor(t/0.5)%2===0);
+    const html=(txt||'<span class="ph">Describe the change you want</span>')+(caretOn?'<span class="ct"></span>':""); if($("etxt").innerHTML!==html) $("etxt").innerHTML=html;
+    press($("esend"),t,Ed.send); }
+
+  // payoff
+  const py=$("payoff"); vis(py,t>=A.payoff.at-0.05&&t<T.end+0.5); py.querySelectorAll(".w").forEach((w,i)=>rise(w,t,A.payoff.at+i*0.5,{dy:80,blur:12,d:0.8}));
+
+  // end
+  const en=$("endcard"); en.style.opacity=endO; vis(en,endO>0);
+  if(endO>0){ const lt=t-T.end; en.style.transform=`scale(${1+0.03*E.inOutSine(prog(lt,0,4))})`;
+    pop($("e-mark"),lt,0.3,{from:0.4,d:0.5}); rise($("e-wm"),lt,0.45,{dy:70}); pop($("e-pill"),lt,1.0,{from:0.7}); rise($("e-url"),lt,1.5,{dy:40,blur:6}); rise($("e-small"),lt,1.8,{dy:30,blur:6}); }
+}
+window.seek=seek;
+})();
+</script>
+</body>
+</html>
