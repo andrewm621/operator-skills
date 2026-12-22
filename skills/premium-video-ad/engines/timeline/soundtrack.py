@@ -75,6 +75,7 @@ CH = {'Dmaj7': [50, 54, 57, 61], 'Bm7': [47, 50, 54, 57], 'Gmaj7': [43, 47, 50, 
 SECT = [(7, 10, 'Gmaj7'), (10, 13, 'D'), (13, 16, 'A'), (16, 19, 'Bm'), (19, 20.5, 'G'), (20.5, 22, 'A')]
 
 K, SN, HH, BS, PD, AR, FX, HK, ENDB = (bus() for _ in range(9))
+HOOK_GAIN = 0.85  # this groove sits lower than six-beat's; keeps the hook ≥ 6 dB under it (verify_audio.py)
 
 # hook: one quiet chord per line
 for t0, c in [(0, 'Dmaj7'), (1, 'Bm7'), (2, 'Gmaj7')]:
@@ -141,9 +142,9 @@ duck = np.ones(N)
 for t0 in np.arange(7.0, 22.0, BEAT):
     m = time >= t0; duck[m] = np.minimum(duck[m], 1 - 0.55*np.exp(-(time[m]-t0)/0.11))
 PD *= duck; BS *= duck; AR *= (0.5 + 0.5*duck)
-dry = K + SN + HH + BS + PD + AR + FX + HK + ENDB
+dry = K + SN + HH + BS + PD + AR + FX + HK * HOOK_GAIN + ENDB
 ir_t = tt(1.3); ir = rng.standard_normal(len(ir_t)) * np.exp(-ir_t*4.5); ir = lp(ir, 5000); ir /= np.sqrt(np.sum(ir**2))
-send = fftconvolve(PD + AR + FX + HK + ENDB + SN*0.3, ir)[:N]
+send = fftconvolve(PD + AR + FX + HK * HOOK_GAIN + ENDB + SN*0.3, ir)[:N]
 mix = dry + send * 0.28
 fade = np.ones(N); f0 = int(23.4*SR); fade[f0:] = np.linspace(1, 0, N - f0)**1.5
 mix = hp(mix, 28) * fade

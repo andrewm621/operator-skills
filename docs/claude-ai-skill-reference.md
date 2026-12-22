@@ -5881,7 +5881,7 @@ cd "$W" && npm init -y >/dev/null && npm i playwright-core @fontsource-variable/
 python3 -m venv .venv && .venv/bin/pip -q install numpy scipy
 ```
 
-- The engines render with system Chrome at `/Applications/Google Chrome.app/...` through playwright-core. Change `CHROME` in `render.mjs` on other machines.
+- The engines render with system Chrome at `/Applications/Google Chrome.app/...` through playwright-core. On other machines set the `CHROME` environment variable to a Chrome or Chromium binary (for example `CHROME=/usr/bin/chromium node render.mjs ...`), and `FFMPEG` if ffmpeg isn't on your PATH.
 - Fonts load from `node_modules/@fontsource-variable/*` through `@font-face` at the top of the page. For another brand, install its fonts from npm and edit those lines. If the brand uses system fonts, pick close open stand-ins and say so.
 - `render.mjs` serves the folder over a local HTTP server. Fonts fail to load from `file://`, so never open the page directly for frames.
 - Run long renders in the background. A 25-second cut renders in under a minute on a recent Mac; the 40 s sentence to site and blueprint cuts take about 20 s with `--jobs 4`.

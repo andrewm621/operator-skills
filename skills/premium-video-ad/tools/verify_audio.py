@@ -74,13 +74,21 @@ from scipy.io import wavfile
 
 # ---------------------------------------------------------------- loading
 
+def die(msg: str):
+    """Bad input: say why on stderr and exit 2 (1 is reserved for a FAIL)."""
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
 def load_audio(path: str) -> tuple[np.ndarray, int]:
     """Return (samples[n, ch] float64 in -1..1, sample_rate)."""
+    if not os.path.exists(path):
+        die(f"verify_audio: no such file: {path}")
     tmp = None
     try:
         if not path.lower().endswith(".wav"):
             if not shutil.which("ffmpeg"):
-                sys.exit("verify_audio: ffmpeg is needed to read non-WAV input")
+                die("verify_audio: ffmpeg is needed to read non-WAV input")
             fd, tmp = tempfile.mkstemp(suffix=".wav")
             os.close(fd)
             r = subprocess.run(
@@ -88,7 +96,7 @@ def load_audio(path: str) -> tuple[np.ndarray, int]:
                  "-c:a", "pcm_f32le", tmp],
                 capture_output=True, text=True)
             if r.returncode != 0:
-                sys.exit(f"verify_audio: ffmpeg could not decode {path}:\n{r.stderr}")
+                die(f"verify_audio: ffmpeg could not decode {path}:\n{r.stderr}")
             path = tmp
         sr, data = wavfile.read(path)
     finally:
@@ -109,7 +117,7 @@ def read_config_timing(path: str) -> dict:
     """Evaluate an engine config in node and return AD.timing (with AD.bpm
     folded in as timing.bpm when timing has none)."""
     if not shutil.which("node"):
-        sys.exit("verify_audio: node is needed for --config; pass --cuts instead")
+        die("verify_audio: node is needed for --config; pass --cuts instead")
     script = (
         "const fs=require('fs');const window={};globalThis.window=window;"
         f"eval(fs.readFileSync({json.dumps(path)},'utf8'));"
@@ -120,10 +128,10 @@ def read_config_timing(path: str) -> dict:
     )
     r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
     if r.returncode != 0:
-        sys.exit(f"verify_audio: could not read {path}:\n{r.stderr}")
+        die(f"verify_audio: could not read {path}:\n{r.stderr}")
     timing = json.loads(r.stdout or "null")
     if not isinstance(timing, dict):
-        sys.exit("verify_audio: AD.timing is missing or not an object; pass --cuts")
+        die("verify_audio: AD.timing is missing or not an object; pass --cuts")
     return timing
 
 
@@ -274,7 +282,7 @@ def resolve_sections(spec, sections):
             try:
                 out.append(parse_range(part))
             except ValueError:
-                sys.exit(f"verify_audio: unknown section '{part}'")
+                die(f"verify_audio: unknown section '{part}'")
     return out
 
 
