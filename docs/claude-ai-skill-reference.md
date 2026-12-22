@@ -5980,7 +5980,18 @@ When you change a scene's event times, move its cues in `soundtrack.py` to match
 ffmpeg -i silent.mp4 -i track.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -shortest final.mp4
 ```
 
-The same WAV serves both 16:9 and 9:16 because the timing is identical. You cannot hear the result: say it was checked by levels, waveform and timing only, and ask the user to listen. To swap in a licensed track, choose one at the same BPM (±2) and put its drop on the reveal time. A music library connector, if one exists, can be searched by tempo; don't download without being asked.
+The same WAV serves both 16:9 and 9:16 because the timing is identical.
+
+You cannot hear the result, so measure it. Run `tools/verify_audio.py` on each final MP4, not only the WAV:
+
+```bash
+python3 <skill>/tools/verify_audio.py final.mp4 --cues cues.<name>.json   # engines with `render.mjs cues`
+python3 <skill>/tools/verify_audio.py final.mp4 --config config.<name>.js # six-beat and timeline
+```
+
+It checks sync (the page's cues cross-correlated against the audio, within two frames), integrated loudness (-14 LUFS ±1, matching ffmpeg `ebur128`), true peak (-1 dBTP), clipping, duration, and, on engines with a `reveal`, the hook-under-groove gap and the silent gate before the drop. It exits 1 on any FAIL. On a miss, fix the soundtrack, the cues or the mux, not the threshold. Its docstring lists what sync cannot see, measured on these engines: storybook's soft ticks hide offsets under about 150 ms, sync from cut times alone is advisory, and it never checks taste. Paste the PASS/FAIL lines into the handoff, say the audio was measured but not heard, and ask the user to listen once before anything is shared. After changing the verifier, run `python3 tools/test_verify_audio.py`.
+
+To swap in a licensed track, choose one at the same BPM (±2) and put its drop on the reveal time. A music library connector, if one exists, can be searched by tempo; don't download without being asked.
 
 ## Step 8: Delegating
 
