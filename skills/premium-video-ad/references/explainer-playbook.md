@@ -109,7 +109,7 @@ For family the picture book won. A person's story beats a diagram for a grandpar
 - 120 BPM in a half-time feel. Felt piano or keys, a soft pad, a gentle bass, brushes. **No risers, drops or stingers.** It's an explainer, not an ad.
 - **Cues come from the page's own data:** a pencil scratch on each line draw, a marimba tick on each checkpoint, a two-note chime when one is checked, a paper swish on page turns, a buzz-and-chime for "first order". The page exports `cues.json` and `soundtrack.py` reads it, so a retime regenerates locked audio.
 - Hit -14 LUFS integrated, **measured on the final stereo MP4** with `ffmpeg -af ebur128`.
-- No agent can hear the result. Say so, and ask a human to listen before anything is shared.
+- No agent can hear the result. Measure it with `tools/verify_audio.py final.mp4 --cues cues.<name>.json` (sync, loudness, peak, duration), paste its PASS/FAIL lines into the handoff, and still ask a human to listen before anything is shared.
 
 ## Vertical 9:16
 
@@ -133,7 +133,8 @@ For family the picture book won. A person's story beats a diagram for a grandpar
 - [ ] There are no one-word orphans, nothing outside the safe zone, and no text crossing moving art. During zooms, a paper band can cover the caption area.
 - [ ] No half-finished animation lingers at a scene change, and no page shows through a turning page (give each page its own `perspective()`; a shared stage perspective ghosts).
 - [ ] **Color range:** Chrome screenshots encode as full-range `yuvj420p`. Convert to TV-range `yuv420p`. All three builds hit this.
-- [ ] ffprobe confirms resolution, 30 fps, duration and frame count; ebur128 on the MP4 reads about -14 LUFS.
+- [ ] ffprobe confirms resolution, 30 fps, duration and frame count.
+- [ ] `tools/verify_audio.py` passes on each final MP4 (both formats): sync within two frames, about -14 LUFS, true peak at most -1 dBTP, no clipping, right duration.
 - [ ] Intermediates are deleted (`video-only.mp4`, segments). Agents are sometimes blocked from cleanup, so the coordinator does it.
 - [ ] The handoff says what is real, what is invented, and what nobody checked (audio by ear, real phone playback).
 
@@ -151,6 +152,7 @@ Each agent used roughly 250k to 600k tokens across its whole life. Three directi
 ## Tools in this skill
 
 - `tools/pace.py`: checks a copy file against the read-aloud-twice and calm-stacking rules and prints the runtime each scene needs. Run it on the treatment before building, and after every copy change.
+- `tools/verify_audio.py`: checks a finished MP4 against the page's `cues.<name>.json`: sync, loudness, true peak, clipping and duration. Run it on every final cut. `tools/test_verify_audio.py` is its self-test.
 - **Each explainer engine's `render.mjs`** also has:
   - `pace`: writes the config's copy as pace.py JSON (`pace.<name>.json`).
   - `cues`: writes `cues.<name>.json` for `soundtrack.py`.
@@ -166,5 +168,5 @@ Each agent used roughly 250k to 600k tokens across its whole life. Three directi
 1. Pick the engine whose grammar fits. Copy it into a work folder and do the skill's Step 0 setup.
 2. Copy `config.example.js` to `config.<name>.js` and replace the content. Keep timing on `auto` until the copy settles.
 3. Check pacing in two commands: `node render.mjs pace <name>` writes `pace.<name>.json`, then `python3 <skill>/tools/pace.py pace.<name>.json` checks it (`pace` prints the resolved path). Then run `node render.mjs check <name>` and `check <name>:v`.
-4. Render style frames and settle the copy. Then make the audio **before** the video, because `video` muxes it: `node render.mjs cues <name>`, then `soundtrack.py cues.<name>.json out/<name>.wav`, then `node render.mjs video <name> out/<name>.mp4 --wav out/<name>.wav` and the same with `<name>:v`.
+4. Render style frames and settle the copy. Then make the audio **before** the video, because `video` muxes it: `node render.mjs cues <name>`, then `soundtrack.py cues.<name>.json out/<name>.wav`, then `node render.mjs video <name> out/<name>.mp4 --wav out/<name>.wav` and the same with `<name>:v`. Then run `tools/verify_audio.py` on both MP4s with `--cues cues.<name>.json`.
 5. QA as above. Keep client configs out of the skill folder: store them with the project.

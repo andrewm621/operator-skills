@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const FFMPEG = "/opt/homebrew/bin/ffmpeg";
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const FFMPEG = process.env.FFMPEG || "ffmpeg";
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const FPS = 30, SEG = 5;
 const args = process.argv.slice(2);
 const mode = args[0];

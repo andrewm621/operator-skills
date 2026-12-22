@@ -44,7 +44,7 @@ cd "$W" && npm init -y >/dev/null && npm i playwright-core @fontsource-variable/
 python3 -m venv .venv && .venv/bin/pip -q install numpy scipy
 ```
 
-- The engines render with system Chrome at `/Applications/Google Chrome.app/...` through playwright-core. Change `CHROME` in `render.mjs` on other machines.
+- The engines render with system Chrome at `/Applications/Google Chrome.app/...` through playwright-core. On other machines set the `CHROME` environment variable to a Chrome or Chromium binary (for example `CHROME=/usr/bin/chromium node render.mjs ...`), and `FFMPEG` if ffmpeg isn't on your PATH.
 - Fonts load from `node_modules/@fontsource-variable/*` through `@font-face` at the top of the page. For another brand, install its fonts from npm and edit those lines. If the brand uses system fonts, pick close open stand-ins and say so.
 - `render.mjs` serves the folder over a local HTTP server. Fonts fail to load from `file://`, so never open the page directly for frames.
 - Run long renders in the background. A 25-second cut renders in under a minute on a recent Mac; the 40 s sentence to site and blueprint cuts take about 20 s with `--jobs 4`.
@@ -143,7 +143,18 @@ When you change a scene's event times, move its cues in `soundtrack.py` to match
 ffmpeg -i silent.mp4 -i track.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -shortest final.mp4
 ```
 
-The same WAV serves both 16:9 and 9:16 because the timing is identical. You cannot hear the result: say it was checked by levels, waveform and timing only, and ask the user to listen. To swap in a licensed track, choose one at the same BPM (±2) and put its drop on the reveal time. A music library connector, if one exists, can be searched by tempo; don't download without being asked.
+The same WAV serves both 16:9 and 9:16 because the timing is identical.
+
+You cannot hear the result, so measure it. Run `tools/verify_audio.py` on each final MP4, not only the WAV:
+
+```bash
+python3 <skill>/tools/verify_audio.py final.mp4 --cues cues.<name>.json   # engines with `render.mjs cues`
+python3 <skill>/tools/verify_audio.py final.mp4 --config config.<name>.js # six-beat and timeline
+```
+
+It checks sync (the page's cues cross-correlated against the audio, within two frames), integrated loudness (-14 LUFS ±1, matching ffmpeg `ebur128`), true peak (-1 dBTP), clipping, duration, and, on engines with a `reveal`, the hook-under-groove gap and the silent gate before the drop. It exits 1 on any FAIL. On a miss, fix the soundtrack, the cues or the mux, not the threshold. Its docstring lists what sync cannot see, measured on these engines: storybook's soft ticks hide offsets under about 150 ms, sync from cut times alone is advisory, and it never checks taste. Paste the PASS/FAIL lines into the handoff, say the audio was measured but not heard, and ask the user to listen once before anything is shared. After changing the verifier, run `python3 tools/test_verify_audio.py`.
+
+To swap in a licensed track, choose one at the same BPM (±2) and put its drop on the reveal time. A music library connector, if one exists, can be searched by tempo; don't download without being asked.
 
 ## Step 8: Delegating
 

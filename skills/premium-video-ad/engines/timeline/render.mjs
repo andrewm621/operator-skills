@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const FPS = 30;
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2', '.css': 'text/css' };
 
 function serve() {

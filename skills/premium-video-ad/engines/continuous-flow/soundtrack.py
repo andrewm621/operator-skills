@@ -15,7 +15,7 @@ args = sys.argv[1:]
 TRANSPOSE = int(args[args.index("--transpose") + 1]) if "--transpose" in args else 0
 VOICE = args[args.index("--voice") + 1] if "--voice" in args else "keys"   # warm brand: soft keys
 TARGET_LUFS = -14.0
-FFMPEG = "/opt/homebrew/bin/ffmpeg"
+FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 
 data = json.load(open(os.path.join(HERE, "cues.json")))
 TOTAL = float(data["total"])
